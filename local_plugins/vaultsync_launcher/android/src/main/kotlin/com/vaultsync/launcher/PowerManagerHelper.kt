@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.wifi.WifiManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import android.util.Log
 import androidx.core.content.ContextCompat
@@ -31,6 +33,25 @@ class PowerManagerHelper(private val context: Context) {
         private val serviceLifetime = ServiceLifetime()
         private var wakeLock: PowerManager.WakeLock? = null
         private var wifiLock: WifiManager.WifiLock? = null
+
+        /** Longest either lock stays held after the most recent acquire. */
+        private const val LOCK_MAX_MS = 30 * 60 * 1000L
+        private val watchdogHandler = Handler(Looper.getMainLooper())
+
+        /**
+         * The wake lock has always expired after [LOCK_MAX_MS]; the Wi-Fi
+         * lock had no limit. A sync that never finishes never releases, and
+         * on the AYN Thor the count sat at 3 with the high-perf Wi-Fi lock
+         * held for hours. This drops the Wi-Fi lock at the same deadline.
+         */
+        private val lockWatchdog = Runnable {
+            synchronized(lock) {
+                if (wifiLock?.isHeld == true) {
+                    wifiLock?.release()
+                    Log.w("VaultSync", "🔋 POWER: Wi-Fi lock released by the ${LOCK_MAX_MS / 60000}-min watchdog; a sync never released it (refCount=${sharedCounter.count})")
+                }
+            }
+        }
         @Volatile private var monitoringRestored = false
 
         /**
@@ -124,27 +145,30 @@ class PowerManagerHelper(private val context: Context) {
                 null -> refreshServiceNotification(context)
             }
 
-            if (!shouldAcquireLocks) {
-                Log.i("VaultSync", "🔋 POWER: Locks already held (refCount=${sharedCounter.count}), skipping acquire")
-                return
-            }
-
             if (wakeLock == null) {
                 val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
                 wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "VaultSync::GlobalLock")
+                    .apply { setReferenceCounted(false) }
             }
             if (wifiLock == null) {
                 val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
                 wifiLock = wm.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "VaultSync::WifiLock")
+                    .apply { setReferenceCounted(false) }
             }
 
-            if (wakeLock?.isHeld == false) {
-                wakeLock?.acquire(30 * 60 * 1000L) // 30 min max
-            }
+            // Every acquire (re)takes both locks for a fresh LOCK_MAX_MS,
+            // not only the 0 -> 1 transition: if an earlier sync hung, the
+            // count is still above 0 while its wake lock has already expired,
+            // and this sync used to run with no locks at all. Neither lock is
+            // reference counted, so re-acquiring only extends the deadline.
+            wakeLock?.acquire(LOCK_MAX_MS)
             if (wifiLock?.isHeld == false) {
                 wifiLock?.acquire()
             }
-            Log.i("VaultSync", "🔋 POWER: Locks acquired (Wake + WiFi High-Perf)")
+            watchdogHandler.removeCallbacks(lockWatchdog)
+            watchdogHandler.postDelayed(lockWatchdog, LOCK_MAX_MS)
+            Log.i("VaultSync", if (shouldAcquireLocks) "🔋 POWER: Locks acquired (Wake + WiFi High-Perf)"
+                else "🔋 POWER: Locks renewed (refCount=${sharedCounter.count})")
         }
     }
 
@@ -166,6 +190,7 @@ class PowerManagerHelper(private val context: Context) {
             MonitoringPrefs.setSyncActive(context, sharedCounter.count > 0)
 
             if (shouldReleaseLocks) {
+                watchdogHandler.removeCallbacks(lockWatchdog)
                 if (wakeLock?.isHeld == true) {
                     wakeLock?.release()
                 }

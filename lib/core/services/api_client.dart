@@ -20,10 +20,37 @@ class ApiException implements Exception {
   String toString() => 'ApiException: HTTP $statusCode: $message';
 }
 
+/// Fails a request whose response headers don't arrive within [timeout].
+///
+/// None of ApiClient's calls had a timeout. A request that stalled — seen on
+/// the AYN Thor after the server restarted mid-sync — never completed, so
+/// the sync awaiting it never reached its `finally`: the native power-lock
+/// count stayed up (refCount=3), the Wi-Fi lock was held indefinitely, and a
+/// stalled POST /refresh would block every later caller of
+/// [ApiClient.refreshAccessToken] on its shared completer.
+class TimeoutClient extends http.BaseClient {
+  final http.Client _inner;
+  final Duration timeout;
+
+  TimeoutClient(this._inner, {this.timeout = const Duration(seconds: 30)});
+
+  /// A multipart upload's headers only arrive after the whole file is sent.
+  static const multipartTimeout = Duration(minutes: 10);
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) => _inner
+      .send(request)
+      .timeout(request is http.MultipartRequest ? multipartTimeout : timeout);
+
+  @override
+  void close() => _inner.close();
+}
+
 class ApiClient {
   final http.Client _client;
-  
-  ApiClient({http.Client? client}) : _client = client ?? http.Client();
+
+  // An injected client (tests) is used as-is; the default one gets the timeout.
+  ApiClient({http.Client? client}) : _client = client ?? TimeoutClient(http.Client());
 
   String? _cachedToken;
   String? _cachedRefreshToken;
