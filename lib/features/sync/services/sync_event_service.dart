@@ -1,13 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:developer' as developer;
-import 'package:flutter_client_sse/constants/sse_request_type_enum.dart';
-import 'package:flutter_client_sse/flutter_client_sse.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/services/api_client.dart';
 import '../../../core/services/api_client_provider.dart';
 import '../data/sync_repository.dart';
 import 'romm_ingest_service.dart';
+import 'sse_connection.dart';
 import 'sync_service.dart';
 import 'system_path_service.dart';
 
@@ -16,6 +15,10 @@ final syncEventServiceProvider = Provider<SyncEventService>((ref) {
   final repository = ref.watch(syncRepositoryProvider);
   return SyncEventService(apiClient, repository, ref);
 });
+
+/// Factory for the connection object used by each connect attempt. Tests
+/// inject a fake to drive [SyncEventService] without real HTTP.
+typedef SseConnectionFactory = SseConnection Function();
 
 class SyncEventService {
   /// How long to wait for the burst to settle before syncing. A single save
@@ -26,11 +29,20 @@ class SyncEventService {
   final ApiClient _apiClient;
   final SyncRepository _repository;
   final Ref? _ref;
-  StreamSubscription? _subscription;
+  final SseConnectionFactory _connectionFactory;
+
+  SseConnection? _connection;
   bool _isConnected = false;
   int _retryCount = 0;
   int _consecutive401s = 0;
   Timer? _reconnectTimer;
+
+  /// Bumped on every [startListening] and [stopListening] call. Callbacks
+  /// from a connection capture the generation they were started with and
+  /// become no-ops once it goes stale — this is what makes "start again"
+  /// and "stop" deterministically kill any earlier connection or in-flight
+  /// connect attempt, instead of letting it resurrect itself later.
+  int _generation = 0;
 
   /// Systems touched by events since the last flush, and the timer that will
   /// drain them. Kept as a set so a burst of 40 file events over 6 systems
@@ -39,92 +51,120 @@ class SyncEventService {
   Timer? _coalesceTimer;
   bool _flushing = false;
 
-  SyncEventService(this._apiClient, this._repository, [this._ref]);
+  SyncEventService(this._apiClient, this._repository, [this._ref, SseConnectionFactory? connectionFactory])
+      : _connectionFactory = connectionFactory ?? (() => SseConnection());
 
   bool get isConnected => _isConnected;
 
   Future<void> startListening() async {
-    if (_isConnected) return;
-    
-    // If a refresh is already happening, wait for it to finish so we use the NEW token
-    await _apiClient.refreshAccessToken();
-    
+    // Starting again always wins: kill any pending reconnect timer and any
+    // existing (or in-flight) connection first, so there is never more than
+    // one live attempt.
+    _reconnectTimer?.cancel();
+    _reconnectTimer = null;
+    _closeConnection();
+    _generation++;
+    final gen = _generation;
+
+    // Fetch the current token for this connect. We deliberately do NOT force
+    // a refresh here: on an auth failure, _handle401 refreshes exactly once
+    // and only then schedules this method again, by which point getToken()
+    // already returns the new value. Refreshing unconditionally on every
+    // call (including plain login/resume) would mean two refresh calls for
+    // every 401 — one here, one in _handle401 — which is both wasteful and
+    // makes "refresh happened exactly once" impossible to guarantee.
     String? baseUrl = await _apiClient.getBaseUrl();
     final token = await _apiClient.getToken();
     if (token == null || baseUrl == null) {
       developer.log('SSE: No token or base URL. Cannot start listener.', name: 'VaultSync', level: 900);
       return;
     }
+    if (gen != _generation) return;
 
     // Robust URL Joining
     if (baseUrl.endsWith('/')) {
       baseUrl = baseUrl.substring(0, baseUrl.length - 1);
     }
-    
+
     // Ensure we don't double up /api/v1 if the user already has it in their settings
     String finalUrl = baseUrl;
     if (!finalUrl.contains('/api/v1')) {
       finalUrl = '$finalUrl/api/v1';
     }
-    
+
     final deviceName = await _repository.getDeviceNameInternal();
     final url = '$finalUrl/events?device_name=${Uri.encodeComponent(deviceName)}';
-    
+    if (gen != _generation) return;
+
     developer.log('SSE: Connecting to $url', name: 'VaultSync', level: 800);
 
+    final connection = _connectionFactory();
+    if (gen != _generation) {
+      connection.close();
+      return;
+    }
+    _connection = connection;
+
     try {
-      _subscription = SSEClient.subscribeToSSE(
-        method: SSERequestType.GET,
-        url: url,
-        header: {
+      await connection.connect(
+        url: Uri.parse(url),
+        headers: {
           "Authorization": "Bearer $token",
           "Accept": "text/event-stream",
           "Cache-Control": "no-cache",
         },
-      ).listen(
-        (event) {
+        onEvent: (event) {
+          if (gen != _generation) return;
           if (!_isConnected) {
             developer.log('SSE: Connected', name: 'VaultSync', level: 800);
             _isConnected = true;
             _retryCount = 0;
             _consecutive401s = 0;
           }
-          
-          if (event.data != null && event.data!.isNotEmpty) {
-            _handleEvent(event.data!);
+          if (event.data.isNotEmpty) {
+            _handleEvent(event.data);
           }
         },
-        onError: (e) {
-          final msg = e.toString();
-          if (msg.contains('401') || msg.contains('Invalid or expired token') || msg.contains('Could not validate credentials')) {
+        onError: (failure) {
+          if (gen != _generation) return;
+          if (failure.type == SseFailureType.auth) {
+            developer.log('SSE: Auth failure (${failure.statusCode})', name: 'VaultSync', level: 900);
             _handle401();
-          } else if (msg.contains('404')) {
-            developer.log('SSE: Endpoint not found (404). Check if server code is updated.', name: 'VaultSync', level: 1000);
-            _handleDisconnect();
-          } else if (msg.contains('Connection closed while receiving data')) {
-            developer.log('SSE: Connection reset by server or proxy. Retrying.', name: 'VaultSync', level: 900);
-            _handleDisconnect();
           } else {
-            developer.log('SSE Error', name: 'VaultSync', level: 900, error: e);
+            developer.log('SSE Error: ${failure.message}', name: 'VaultSync', level: 900);
             _handleDisconnect();
           }
         },
         onDone: () {
+          if (gen != _generation) return;
           developer.log('SSE Stream closed', name: 'VaultSync', level: 800);
           _handleDisconnect();
         },
       );
     } catch (e) {
+      if (gen != _generation) return;
       developer.log('SSE Connection failed', name: 'VaultSync', level: 1000, error: e);
       _handleDisconnect();
+      return;
+    }
+
+    // The connect attempt itself may have been superseded (e.g. stopListening
+    // ran while we were awaiting the response headers) — leave nothing open.
+    if (gen != _generation) {
+      connection.close();
+      if (identical(_connection, connection)) _connection = null;
     }
   }
 
-  void _handleDisconnect() {
+  void _closeConnection() {
+    _connection?.close();
+    _connection = null;
     _isConnected = false;
-    _subscription?.cancel();
-    _subscription = null;
-    
+  }
+
+  void _handleDisconnect() {
+    _closeConnection();
+
     if (_retryCount > 15) {
       developer.log('SSE: Max retries exceeded. Manual sync required.', name: 'VaultSync', level: 900);
       return;
@@ -132,18 +172,13 @@ class SyncEventService {
 
     final delay = Duration(seconds: (1 << _retryCount).clamp(5, 60));
     _retryCount++;
-    
+
     developer.log('SSE: Reconnecting in ${delay.inSeconds}s', name: 'VaultSync', level: 800);
     _reconnectTimer?.cancel();
     _reconnectTimer = Timer(delay, () => startListening());
   }
 
   Future<void> _handleEvent(String data) async {
-    // The SSE library may surface a 401 response body as event data.
-    if (data.contains('Invalid or expired token') || data.contains('Could not validate credentials')) {
-      _handle401();
-      return;
-    }
     try {
       final Map<String, dynamic> payload = json.decode(data);
       if (payload['type'] == 'test_notification') {
@@ -234,13 +269,9 @@ class SyncEventService {
   }
 
   Future<void> _handle401() async {
-    if (!_isConnected && _subscription == null) return; // Already handling or stopped
-
-    _isConnected = false;
-    _subscription?.cancel();
-    _subscription = null;
+    _closeConnection();
     _reconnectTimer?.cancel();
-    SSEClient.unsubscribeFromSSE();
+    _reconnectTimer = null;
 
     _consecutive401s++;
     developer.log('SSE: Token expired (consecutive 401s: $_consecutive401s) — attempting refresh', name: 'VaultSync', level: 900);
@@ -278,10 +309,12 @@ class SyncEventService {
     _coalesceTimer?.cancel();
     _pendingSystems.clear();
     _reconnectTimer?.cancel();
-    _subscription?.cancel();
-    _subscription = null;
-    _isConnected = false;
-    SSEClient.unsubscribeFromSSE();
+    _reconnectTimer = null;
+    // Invalidate any in-flight connect() (e.g. still awaiting a token
+    // refresh or the response headers) so it cannot resurrect a connection
+    // after we've torn everything down here.
+    _generation++;
+    _closeConnection();
     developer.log('SSE: Listener stopped', name: 'VaultSync', level: 800);
   }
 }
