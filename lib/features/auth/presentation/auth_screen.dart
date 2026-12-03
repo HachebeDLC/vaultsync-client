@@ -42,7 +42,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
 
       if (success && mounted) {
         if (_isRegistering) {
-          context.go('/recovery-setup');
+          context.go('/auth/recovery-setup');
         } else {
           context.go('/');
         }
@@ -123,7 +123,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                 ),
                 if (!_isRegistering)
                   TextButton(
-                    onPressed: () => context.push('/recovery'),
+                    onPressed: () => context.push('/auth/recovery'),
                     child: Text(l10n.forgotPasswordButton),
                   ),
                 const SizedBox(height: 16),
