@@ -20,4 +20,15 @@ High-performance, hardware-encrypted emulator save synchronization for Android.
 3. Build the native components: `flutter build apk --debug`.
 
 ## Configuration
-Use the in-app settings to configure your VaultSync server URL. Standardized for Cloudflare Port 8080.
+On first launch the app asks for your VaultSync server URL; you can change it later in Settings.
+
+- The server's `docker-compose.yaml` publishes it on port **5436**, so on your
+  network the address is `http://<server-ip>:5436`. Behind a reverse proxy or
+  Cloudflare Tunnel, use the proxy's HTTPS address instead.
+- Plain `http://` is accepted only for a server on your local network: a
+  private, loopback, link-local or Tailscale (100.64.0.0/10) IP, a name with
+  no dot (`http://apollo:5436`), or a name under `.local`, `.lan`, `.home`,
+  `.home.arpa` or `.internal`. Any other address must use `https://`. If you
+  type an address without a scheme, the app assumes `http://` for a local one
+  and `https://` otherwise. This applies to every platform, Android release
+  builds included.

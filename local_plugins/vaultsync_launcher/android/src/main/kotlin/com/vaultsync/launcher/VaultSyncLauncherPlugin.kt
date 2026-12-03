@@ -921,25 +921,9 @@ class VaultSyncLauncherPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, 
                     javax.crypto.spec.SecretKeySpec(keyBytes, "AES")
                 }
                 
-                val blockSize = CryptoEngine.getBlockSize(fileSize)
-                val encryptedBlockSize = CryptoEngine.getEncryptedBlockSize(fileSize)
-                
                 val blockHashes = JSONArray()
-                val buffer = ByteArray(blockSize)
-                val encryptedBuffer = ByteArray(encryptedBlockSize)
-                
                 input?.use { stream ->
-                    while (true) {
-                        val read = stream.read(buffer)
-                        if (read == -1) break
-                        
-                        if (secretKey != null) {
-                            val encryptedLength = cryptoEngine.encryptBlock(buffer, read, secretKey, encryptedBuffer)
-                            blockHashes.put(cryptoEngine.calculateHash(encryptedBuffer, encryptedLength))
-                        } else {
-                            blockHashes.put(cryptoEngine.calculateHash(buffer, read))
-                        }
-                    }
+                    hashStreamBlocks(stream, secretKey, fileSize, cryptoEngine).forEach { blockHashes.put(it) }
                 }
                 mainHandler.post { result.success(blockHashes.toString()) }
             } catch (e: Exception) {
@@ -1040,27 +1024,9 @@ class VaultSyncLauncherPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, 
         fileDigest: java.security.MessageDigest,
         blockHashes: JSONArray
     ) {
-        val blockSize = CryptoEngine.getBlockSize(fileSize)
-        val encryptedBlockSize = CryptoEngine.getEncryptedBlockSize(fileSize)
-        val buffer = ByteArray(blockSize)
-        val encryptedBuffer = ByteArray(encryptedBlockSize)
-
-        while (true) {
-            val read = stream.read(buffer)
-            if (read == -1) break
-
-            // Feed raw bytes into the file-level digest
-            fileDigest.update(buffer, 0, read)
-
-            // Compute encrypted block hash
-            if (secretKey != null) {
-                val encryptedLength = cryptoEngine.encryptBlock(buffer, read, secretKey, encryptedBuffer)
-                blockHashes.put(cryptoEngine.calculateHash(encryptedBuffer, encryptedLength))
-            } else {
-                blockHashes.put(cryptoEngine.calculateHash(buffer, read))
-            }
-        }
+        hashStreamBlocks(stream, secretKey, fileSize, cryptoEngine, fileDigest).forEach { blockHashes.put(it) }
     }
+
     private fun handleGetFileInfo(call: MethodCall, result: MethodChannel.Result) {
         val uriStr = call.argument<String>("uri") ?: return result.error("ARG_MISSING", "uri missing", null)
         val ctx = context ?: return result.error("NO_CONTEXT", "Context is null", null)

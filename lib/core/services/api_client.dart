@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:crypto/crypto.dart';
 import 'package:pointycastle/export.dart';
 import 'storage/secure_storage_wrapper.dart';
+import '../utils/server_url_policy.dart';
 
 class ApiException implements Exception {
   final int statusCode;
@@ -66,7 +67,11 @@ class ApiClient {
     return prefs.getString('api_base_url');
   }
 
+  /// Throws [ArgumentError] for a plain http:// address that is not on the
+  /// local network (see [ServerUrlPolicy]).
   Future<void> setBaseUrl(String url) async {
+    final rejected = ServerUrlPolicy.rejection(Uri.parse(url));
+    if (rejected != null) throw ArgumentError(rejected);
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('api_base_url', url);
   }
@@ -112,6 +117,54 @@ class ApiClient {
     await _secureDelete('user_metadata');
     _cachedToken = null;
     _cachedRefreshToken = null;
+  }
+
+  /// Asks the server to revoke a session's refresh token. Best effort: never
+  /// throws, and never touches local state or triggers a forced logout.
+  ///
+  /// Logging out used to only delete the tokens on this device, so the refresh
+  /// token stayed valid on the server for its full 30 days. /logout needs a
+  /// valid access token; if the one given has expired, the refresh token is
+  /// first exchanged for a new pair (which revokes it) and the new one is
+  /// revoked instead.
+  Future<void> revokeSession(String? accessToken, String? refreshToken,
+      {Duration timeout = const Duration(seconds: 10)}) async {
+    if (refreshToken == null) return;
+    try {
+      Future<http.Response> logoutWith(String access, String refresh) async =>
+          _client
+              .post(
+                await _buildUri('/logout'),
+                headers: {
+                  'Content-Type': 'application/json',
+                  'Authorization': 'Bearer $access',
+                },
+                body: json.encode({'refresh_token': refresh}),
+              )
+              .timeout(timeout);
+
+      if (accessToken != null) {
+        final response = await logoutWith(accessToken, refreshToken);
+        if (response.statusCode != 401) return;
+      }
+
+      final refreshed = await _client
+          .post(
+            await _buildUri('/refresh'),
+            headers: {'Content-Type': 'application/json'},
+            body: json.encode({'refresh_token': refreshToken}),
+          )
+          .timeout(timeout);
+      // Not 200: the token is already revoked or expired, nothing to revoke.
+      if (refreshed.statusCode != 200) return;
+      final data = json.decode(refreshed.body);
+      final newRefresh = data['refresh_token'] as String?;
+      if (newRefresh == null) return;
+      await logoutWith(data['token'] as String, newRefresh);
+    } catch (e) {
+      developer.log('AUTH: Could not revoke the session on the server',
+          name: 'VaultSync', level: 900, error: e);
+    }
   }
 
   Future<void> setUserMetadata(Map<String, dynamic> metadata) async {
@@ -172,7 +225,7 @@ class ApiClient {
     _refreshCompleter = Completer<bool>();
     try {
       developer.log('AUTH: Attempting to refresh access token', name: 'VaultSync', level: 800);
-      final refreshToken = await getRefreshToken();
+      var refreshToken = await getRefreshToken();
       if (refreshToken == null) {
         developer.log('AUTH: No refresh token found', name: 'VaultSync', level: 1000);
         await clearToken();
@@ -181,11 +234,29 @@ class ApiClient {
         return false;
       }
 
-      final response = await _client.post(
-        await _buildUri('/refresh'),
-        headers: {'Content-Type': 'application/json'},
-        body: json.encode({'refresh_token': refreshToken}),
-      );
+      Future<http.Response> postRefresh(String token) async => _client.post(
+            await _buildUri('/refresh'),
+            headers: {'Content-Type': 'application/json'},
+            body: json.encode({'refresh_token': token}),
+          );
+
+      var response = await postRefresh(refreshToken);
+
+      // The server rotates refresh tokens. On Linux the Decky bridge daemon
+      // shares this session and refreshes it too, writing the new pair back to
+      // storage, so the copy cached here can already be revoked. Before
+      // treating a rejection as a logout, adopt the one in storage, if it
+      // changed, and try once more.
+      if (response.statusCode == 401 || response.statusCode == 403) {
+        final stored = await _secureRead('refresh_token');
+        if (stored != null && stored != refreshToken) {
+          developer.log('AUTH: Refresh token was rotated elsewhere — retrying with the stored one',
+              name: 'VaultSync', level: 800);
+          _cachedRefreshToken = stored;
+          refreshToken = stored;
+          response = await postRefresh(stored);
+        }
+      }
 
       if (response.statusCode == 200) {
         final data = json.decode(response.body);

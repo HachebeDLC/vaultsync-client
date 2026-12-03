@@ -40,9 +40,9 @@ class ShizukuService : IShizukuService.Stub() {
         val file = File(path)
         if (!file.exists()) return ByteArray(0)
         FileInputStream(file).use { input ->
-            if (offset > 0) input.skip(offset)
+            if (offset > 0) input.channel.position(offset)
             val buffer = ByteArray(length)
-            val read = input.read(buffer)
+            val read = readBlock(input, buffer)
             return if (read == -1) {
                 ByteArray(0)
             } else if (read == length) {
@@ -132,7 +132,7 @@ class ShizukuService : IShizukuService.Stub() {
         FileInputStream(file).use { input ->
             val buffer = ByteArray(blockSize)
             var read: Int
-            while (input.read(buffer).also { read = it } != -1) {
+            while (readBlock(input, buffer).also { read = it } != -1) {
                 digest.reset()
                 digest.update(buffer, 0, read)
                 results.add(digest.digest().toHex())

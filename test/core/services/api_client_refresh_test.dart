@@ -4,7 +4,10 @@ import 'package:mocktail/mocktail.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vaultsync_client/core/services/api_client.dart';
+import 'package:vaultsync_client/core/services/storage/secure_storage_wrapper.dart';
 import 'dart:convert';
+import 'dart:io';
+import 'package:vaultsync_client/core/services/storage/linux_credential_store.dart';
 
 class MockHttpClient extends Mock implements http.Client {}
 
@@ -18,6 +21,9 @@ void main() {
   late MockHttpClient mockClient;
   
   setUp(() async {
+    // These tests drive flutter_secure_storage's channel; on a Linux host the
+    // wrapper would otherwise use the 0600 file store instead.
+    SecureStorageWrapper.linuxStoreForTesting = null;
     mockStorage.clear();
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (MethodCall methodCall) async {
@@ -140,5 +146,68 @@ void main() {
     } catch (_) {}
     
     expect(refreshCount, 1);
+  });
+
+  group('refresh token rotated by the Decky bridge (Linux credential file)', () {
+    late Directory dir;
+    late LinuxCredentialStore store;
+
+    setUp(() async {
+      dir = Directory.systemTemp.createTempSync('vaultsync_refresh_');
+      store = LinuxCredentialStore(directory: () async => dir);
+      SecureStorageWrapper.linuxStoreForTesting = store;
+      apiClient = ApiClient(client: mockClient);
+      await apiClient.setRefreshToken('app_refresh');
+      await apiClient.setToken('app_access');
+      await apiClient.getRefreshToken(); // cached in memory, as in a running app
+    });
+
+    tearDown(() {
+      SecureStorageWrapper.linuxStoreForTesting = null;
+      dir.deleteSync(recursive: true);
+    });
+
+    void answerRefresh(Map<String, http.Response> byToken, List<String> sent) {
+      when(() => mockClient.post(
+        Uri.parse('http://localhost:5436/refresh'),
+        headers: any(named: 'headers'),
+        body: any(named: 'body'),
+      )).thenAnswer((inv) async {
+        final token = json.decode(inv.namedArguments[#body] as String)['refresh_token'] as String;
+        sent.add(token);
+        return byToken[token] ?? http.Response('Invalid or revoked refresh token', 401);
+      });
+    }
+
+    test('adopts the stored token instead of logging out', () async {
+      // The bridge refreshed: the app's cached token is now revoked.
+      await store.write('refresh_token', 'bridge_refresh');
+      final sent = <String>[];
+      answerRefresh({
+        'bridge_refresh': http.Response(
+            json.encode({'token': 'new_access', 'refresh_token': 'newer_refresh'}), 200),
+      }, sent);
+      var loggedOut = false;
+      apiClient.setForceLogoutCallback(() => loggedOut = true);
+
+      expect(await apiClient.refreshAccessToken(), isTrue);
+
+      expect(sent, ['app_refresh', 'bridge_refresh']);
+      expect(loggedOut, isFalse);
+      expect(await store.read('refresh_token'), 'newer_refresh');
+      expect(await apiClient.getToken(), 'new_access');
+    }, testOn: 'linux || mac-os');
+
+    test('still logs out when the stored token is the one that was rejected', () async {
+      final sent = <String>[];
+      answerRefresh({}, sent);
+      var loggedOut = false;
+      apiClient.setForceLogoutCallback(() => loggedOut = true);
+
+      expect(await apiClient.refreshAccessToken(), isFalse);
+
+      expect(sent, ['app_refresh'], reason: 'no second attempt with the same token');
+      expect(loggedOut, isTrue);
+    }, testOn: 'linux || mac-os');
   });
 }

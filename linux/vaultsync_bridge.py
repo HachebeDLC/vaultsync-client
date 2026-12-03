@@ -2,7 +2,8 @@
 """
 VaultSync Bridge Daemon
 Serves the Decky plugin HTTP API at localhost:5437 as a headless systemd user service.
-Reads configuration from the Flutter app's SharedPreferences JSON — no GUI required.
+Reads configuration from the Flutter app's SharedPreferences JSON and its 0600
+credentials.json (tokens, master key) — no GUI required.
 """
 
 import asyncio
@@ -72,6 +73,58 @@ def read_prefs() -> Dict:
         return {}
 
 
+# ---------------------------------------------------------------------------
+# Credentials (written by the app's LinuxCredentialStore)
+# ---------------------------------------------------------------------------
+
+CREDENTIALS_FILE = "credentials.json"
+
+
+def _credentials_path() -> Path:
+    """credentials.json lives next to shared_preferences.json: both are in
+    the app's application support directory."""
+    return _prefs_path().with_name(CREDENTIALS_FILE)
+
+
+def read_credentials() -> Dict[str, str]:
+    try:
+        with open(_credentials_path()) as f:
+            data = json.load(f)
+        return {str(k): str(v) for k, v in data.items()} if isinstance(data, dict) else {}
+    except FileNotFoundError:
+        return {}
+    except Exception as e:
+        log.warning(f"Could not read credentials: {e}")
+        return {}
+
+
+def update_credentials(**values: str) -> None:
+    """Merges `values` into the credentials file, keeping it 0600.
+
+    The temp file is created 0600 before anything is written to it, then
+    renamed over the real one, so the secrets are never readable by other users
+    and a crash never leaves a half-written file.
+    """
+    path = _credentials_path()
+    current = read_credentials()
+    current.update(values)
+    tmp = path.with_name(path.name + ".bridge.tmp")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    try:
+        os.fchmod(fd, 0o600)  # O_CREAT's mode does not apply to an existing file
+        with os.fdopen(fd, "w") as f:
+            fd = None
+            json.dump(current, f)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+    finally:
+        if fd is not None:
+            os.close(fd)
+        if tmp.exists():
+            tmp.unlink()
+
+
 def get_pref(prefs: Dict, key: str, default=None):
     """Flutter shared_preferences on Linux prefixes keys with 'flutter.'"""
     return prefs.get(f"flutter.{key}", prefs.get(key, default))
@@ -112,8 +165,16 @@ def encrypt_block(data: bytes, key: bytes) -> bytes:
 
 
 def decrypt_block(data: bytes, key: bytes) -> bytes:
-    if not data.startswith(MAGIC):
-        return data
+    """Decrypts one block, or raises.
+
+    It used to return the block unchanged when the header was missing or
+    decryption failed, so a wrong key or a damaged blob was written to disk
+    as raw ciphertext in place of the save: the silent corruption the Android
+    client's CryptoEngine.decryptBlock stopped allowing. download_file writes
+    to a temp file, so raising here leaves the existing save untouched.
+    """
+    if len(data) < len(MAGIC) + IV_SIZE + 16 or not data.startswith(MAGIC):
+        raise ValueError("Not a VaultSync encrypted block (missing header or too short)")
     iv = data[len(MAGIC): len(MAGIC) + IV_SIZE]
     ct = data[len(MAGIC) + IV_SIZE:]
     cipher = Cipher(algorithms.AES(key), modes.CBC(iv), backend=default_backend())
@@ -122,8 +183,32 @@ def decrypt_block(data: bytes, key: bytes) -> bytes:
         raw = dec.update(ct) + dec.finalize()
         unpadder = padding.PKCS7(128).unpadder()
         return unpadder.update(raw) + unpadder.finalize()
-    except Exception:
-        return data
+    except ValueError as e:
+        raise ValueError(f"Could not decrypt block (wrong master key or damaged file): {e}") from e
+
+
+def file_hashes(local_path: str, key: bytes):
+    """(file hash, block hashes) in the format the app uses on every platform.
+
+    File hash: SHA-256 of the SHA-256 of the plaintext (hex). Block hashes:
+    SHA-256 of each *encrypted* block, which is what the server stores and
+    compares in /blocks/check. The bridge used to send a single SHA-256 and
+    plaintext block hashes: no block ever matched, so every upload re-sent the
+    whole file, and the app saw a different hash after each bridge upload and
+    uploaded the same save again.
+    """
+    file_size = os.path.getsize(local_path)
+    bsize = _block_size(file_size)
+    sha = hashlib.sha256()
+    block_hashes = []
+    with open(local_path, "rb") as f:
+        while True:
+            chunk = f.read(bsize)
+            if not chunk:
+                break
+            sha.update(chunk)
+            block_hashes.append(hashlib.sha256(encrypt_block(chunk, key)).hexdigest())
+    return hashlib.sha256(sha.digest()).hexdigest(), block_hashes
 
 # ---------------------------------------------------------------------------
 # Path resolver  (mirrors sync_path_resolver.dart)
@@ -234,10 +319,12 @@ class SyncClient:
 
     def reload(self):
         prefs = read_prefs()
+        creds = read_credentials()
         self._base_url = (get_pref(prefs, "api_base_url") or "").rstrip("/") or None
-        self._token = get_pref(prefs, "fallback_auth_token")
-        self._refresh_token = get_pref(prefs, "fallback_refresh_token")
-        mk_b64 = get_pref(prefs, "fallback_master_key")
+        self._token = creds.get("auth_token")
+        self._refresh_token = creds.get("refresh_token")
+        self._master_key = None
+        mk_b64 = creds.get("master_key")
         if mk_b64:
             try:
                 # base64url, pad to multiple of 4
@@ -249,6 +336,9 @@ class SyncClient:
             self.session.headers.update({"Authorization": f"Bearer {self._token}"})
 
     def _refresh(self) -> bool:
+        # The app shares this session and may have rotated the refresh token
+        # since the last reload; the old one is revoked once it is used.
+        self._refresh_token = read_credentials().get("refresh_token") or self._refresh_token
         if not self._refresh_token or not self._base_url:
             return False
         try:
@@ -264,6 +354,13 @@ class SyncClient:
                 if "refresh_token" in data:
                     self._refresh_token = data["refresh_token"]
                 self.session.headers.update({"Authorization": f"Bearer {self._token}"})
+                # Write the new pair back: the server revoked the refresh
+                # token just used, so the app needs the new one to stay
+                # signed in (it re-reads the file when its own copy is refused).
+                try:
+                    update_credentials(auth_token=self._token, refresh_token=self._refresh_token)
+                except Exception as e:
+                    log.error(f"Could not save refreshed tokens: {e}")
                 return True
             return False
         except Exception as e:
@@ -325,16 +422,7 @@ class SyncClient:
         bsize = _block_size(file_size)
         enc_bsize = _enc_block_size(file_size)
 
-        sha = hashlib.sha256()
-        block_hashes = []
-        if file_size > 0:
-            with open(local_path, "rb") as f:
-                while True:
-                    chunk = f.read(bsize)
-                    if not chunk:
-                        break
-                    sha.update(chunk)
-                    block_hashes.append(hashlib.sha256(chunk).hexdigest())
+        file_hash, block_hashes = file_hashes(local_path, key)
 
         dirty_indices = None
         if block_hashes:
@@ -370,10 +458,9 @@ class SyncClient:
                         self._post("/api/v1/upload", data=enc, headers=headers, timeout=60).raise_for_status()
                     idx += 1
 
-        empty = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         self._post("/api/v1/upload/finalize", json={
             "path": remote_path,
-            "hash": sha.hexdigest() if file_size > 0 else empty,
+            "hash": file_hash,
             "size": file_size,
             "updated_at": updated_at,
             "device_name": DEVICE_NAME,
