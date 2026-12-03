@@ -891,6 +891,7 @@ class VaultSyncLauncherPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, 
     private fun handleCalculateBlockHashes(call: MethodCall, result: MethodChannel.Result) {
         val path = call.argument<String>("path") ?: return result.error("ARG_MISSING", "path missing", null)
         val masterKey = call.argument<String>("masterKey")
+        val format = call.argument<Int>("format") ?: 1
         val ctx = context ?: return result.error("NO_CONTEXT", "Context is null", null)
         executor.execute {
             try {
@@ -923,7 +924,7 @@ class VaultSyncLauncherPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, 
                 
                 val blockHashes = JSONArray()
                 input?.use { stream ->
-                    hashStreamBlocks(stream, secretKey, fileSize, cryptoEngine).forEach { blockHashes.put(it) }
+                    hashStreamBlocks(stream, secretKey, fileSize, cryptoEngine, null, format).forEach { blockHashes.put(it) }
                 }
                 mainHandler.post { result.success(blockHashes.toString()) }
             } catch (e: Exception) {
