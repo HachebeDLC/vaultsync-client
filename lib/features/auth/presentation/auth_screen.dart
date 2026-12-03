@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../../core/services/api_client.dart';
 import '../domain/auth_provider.dart';
 import '../../../l10n/generated/app_localizations.dart';
 
@@ -42,19 +43,29 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
 
       if (success && mounted) {
         if (_isRegistering) {
-          context.go('/auth/recovery-setup');
+          // Offer the optional recovery code once; it can be skipped.
+          context.go('/recovery-code?new=1');
         } else {
           context.go('/');
         }
       } else if (mounted) {
-        final l10n = AppLocalizations.of(context)!;
-        ScaffoldMessenger.of(context).showSnackBar(
-           SnackBar(content: Text(_isRegistering ? l10n.registrationFailed : l10n.loginFailed)),
-        );
+        _showError(null);
       }
+    } on ApiException catch (e) {
+      if (mounted) _showError(e);
+    } catch (_) {
+      if (mounted) _showError(null);
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
+  }
+
+  void _showError(ApiException? e) {
+    final l10n = AppLocalizations.of(context)!;
+    final message = e?.statusCode == 426
+        ? l10n.appUpdateRequired
+        : (_isRegistering ? l10n.registrationFailed : l10n.loginFailed);
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override
@@ -123,7 +134,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                 ),
                 if (!_isRegistering)
                   TextButton(
-                    onPressed: () => context.push('/auth/recovery'),
+                    onPressed: () => context.push('/auth/forgot'),
                     child: Text(l10n.forgotPasswordButton),
                   ),
                 const SizedBox(height: 16),

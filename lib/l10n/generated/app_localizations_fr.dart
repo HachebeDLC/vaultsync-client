@@ -378,48 +378,6 @@ class AppLocalizationsFr extends AppLocalizations {
       'Aucun historique de synchronisation trouvé.';
 
   @override
-  String get recoverVaultTitle => 'Récupérer le Coffre';
-
-  @override
-  String get enterEmailToRecover =>
-      'Entrez votre e-mail pour récupérer vos questions de sécurité.';
-
-  @override
-  String get fetchRecoveryInfoButton => 'RÉCUPÉRER LES INFORMATIONS';
-
-  @override
-  String get answerSecurityQuestions =>
-      'Veuillez répondre à vos questions de sécurité pour restaurer votre clé maîtresse.';
-
-  @override
-  String get masterKeyRestored =>
-      'Clé maîtresse restaurée ! Vous pouvez maintenant vous connecter.';
-
-  @override
-  String recoveryFailed(String error) {
-    return 'Échec de la récupération : $error';
-  }
-
-  @override
-  String get restoreMasterKeyButton => 'RESTAURER LA CLÉ MAÎTRESSE';
-
-  @override
-  String get recoverySetupTitle => 'Configuration de récupération';
-
-  @override
-  String get recoverySetupSaved =>
-      'Configuration de récupération enregistrée avec succès !';
-
-  @override
-  String errorSavingRecovery(String error) {
-    return 'Erreur lors de l\'enregistrement de la récupération : $error';
-  }
-
-  @override
-  String get saveRecoverySetupButton =>
-      'ENREGISTRER LA CONFIG. DE RÉCUPÉRATION';
-
-  @override
   String get librarySetupTitle => 'Configuration de la bibliothèque';
 
   @override
@@ -554,4 +512,187 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get batteryOptimizationDialogCancel => 'Pas maintenant';
+
+  @override
+  String get forgotPasswordTitle => 'Réinitialiser le mot de passe';
+
+  @override
+  String get forgotPasswordIntro =>
+      'Saisis l\'e-mail de ton compte. Nous t\'enverrons un code pour définir un nouveau mot de passe.';
+
+  @override
+  String get sendCodeButton => 'ENVOYER LE CODE';
+
+  @override
+  String resetCodeSentTo(String email) {
+    return 'Si $email a un compte, un code est en route. Il est valable 15 minutes.';
+  }
+
+  @override
+  String get resetCodeLabel => 'Code reçu par e-mail';
+
+  @override
+  String get newPasswordLabel => 'Nouveau mot de passe';
+
+  @override
+  String get confirmPasswordLabel => 'Répète le nouveau mot de passe';
+
+  @override
+  String get passwordsDontMatch => 'Les mots de passe ne correspondent pas';
+
+  @override
+  String get setNewPasswordButton => 'DÉFINIR LE MOT DE PASSE';
+
+  @override
+  String get resendCodeButton => 'Envoyer un autre code';
+
+  @override
+  String get resetCodeInvalid =>
+      'Le code est faux ou a expiré. Demandes-en un nouveau.';
+
+  @override
+  String get resetEmailNotConfigured =>
+      'Ce serveur ne peut pas envoyer d\'e-mails. Demande à son administrateur de configurer SMTP.';
+
+  @override
+  String get appUpdateRequired =>
+      'Le mot de passe de ce compte a été réinitialisé. Mets à jour VaultSync sur cet appareil pour te connecter.';
+
+  @override
+  String get keyRecoveryTitle => 'Récupérer ta clé de chiffrement';
+
+  @override
+  String get keyRecoveryIntro =>
+      'Ton mot de passe a été réinitialisé : cet appareil ne peut pas encore ouvrir tes sauvegardes. Ta clé n\'est que sur tes appareils : récupère-la depuis un appareil encore connecté, ou utilise ton code de récupération.';
+
+  @override
+  String get fromOtherDeviceTitle => 'Depuis un autre appareil';
+
+  @override
+  String get fromOtherDeviceSteps =>
+      'Sur un appareil où VaultSync est encore connecté, ouvre Paramètres → Ajouter un appareil et saisis ce code :';
+
+  @override
+  String get waitingForOtherDevice => 'En attente de l\'autre appareil…';
+
+  @override
+  String get transferCodeMismatch =>
+      'Le code saisi sur l\'autre appareil ne correspondait pas. En voici un nouveau.';
+
+  @override
+  String get useRecoveryCodeTitle => 'Utiliser le code de récupération';
+
+  @override
+  String get recoveryCodeLabel => 'Code de récupération';
+
+  @override
+  String get restoreKeyButton => 'RÉCUPÉRER';
+
+  @override
+  String get recoveryCodeWrong =>
+      'Ce code de récupération ne correspond pas à ce compte.';
+
+  @override
+  String get noRecoveryCodeSet => 'Ce compte n\'a pas de code de récupération.';
+
+  @override
+  String get startOverTitle => 'Je ne peux pas récupérer la clé';
+
+  @override
+  String get startOverBody =>
+      'Repartir avec un compte vide. Toutes les sauvegardes du serveur sont supprimées ; celles de tes appareils restent et sont renvoyées.';
+
+  @override
+  String get startOverConfirmTitle =>
+      'Supprimer toutes les sauvegardes du serveur ?';
+
+  @override
+  String get startOverConfirmBody =>
+      'C\'est irréversible. Les sauvegardes présentes uniquement sur le serveur, et leurs anciennes versions, sont perdues.';
+
+  @override
+  String get startOverButton => 'SUPPRIMER ET RECOMMENCER';
+
+  @override
+  String get keyRestored => 'Clé de chiffrement récupérée';
+
+  @override
+  String get addDeviceTitle => 'Ajouter un appareil';
+
+  @override
+  String get addDeviceSubtitle =>
+      'Envoie ta clé à un appareil qui ne peut pas ouvrir tes sauvegardes';
+
+  @override
+  String get addDeviceNoRequest =>
+      'Aucun appareil n\'attend. Sur le nouvel appareil, connecte-toi et choisis « Depuis un autre appareil ».';
+
+  @override
+  String addDeviceWaiting(String device) {
+    return '$device attend ta clé de chiffrement. Saisis le code affiché.';
+  }
+
+  @override
+  String get aNewDevice => 'Un nouvel appareil';
+
+  @override
+  String get transferCodeLabel => 'Code affiché sur le nouvel appareil';
+
+  @override
+  String get sendKeyButton => 'ENVOYER LA CLÉ';
+
+  @override
+  String get keySent =>
+      'Clé envoyée. Le nouvel appareil l\'ouvrira si le code était bon.';
+
+  @override
+  String get codeMalformed => 'Ce code est incomplet. Vérifie-le.';
+
+  @override
+  String get checkAgainButton => 'VÉRIFIER À NOUVEAU';
+
+  @override
+  String get recoveryCodeTitle => 'Code de récupération';
+
+  @override
+  String get recoveryCodeSubtitle =>
+      'Récupère tes sauvegardes si tu oublies ton mot de passe';
+
+  @override
+  String get recoveryCodeIntro =>
+      'Facultatif. Si tu oublies ton mot de passe et qu\'aucun autre appareil n\'est connecté, ce code est le seul moyen de récupérer tes sauvegardes : le serveur ne peut pas les lire.';
+
+  @override
+  String get recoveryCodeIsSet => 'Un code de récupération est configuré.';
+
+  @override
+  String get recoveryCodeNotSet => 'Aucun code de récupération configuré.';
+
+  @override
+  String get createRecoveryCodeButton => 'CRÉER UN CODE';
+
+  @override
+  String get replaceRecoveryCodeButton => 'CRÉER UN NOUVEAU CODE';
+
+  @override
+  String get removeRecoveryCodeButton => 'Supprimer le code';
+
+  @override
+  String get recoveryCodeShowOnce =>
+      'Note-le ou garde-le dans un gestionnaire de mots de passe. Il ne sera plus affiché, et l\'ancien code (s\'il existe) ne marche plus.';
+
+  @override
+  String get recoveryCodeSavedCheckbox => 'Je l\'ai mis en lieu sûr';
+
+  @override
+  String get recoveryCodeDone => 'Code de récupération enregistré';
+
+  @override
+  String get doneButton => 'TERMINÉ';
+
+  @override
+  String get skipButton => 'Passer';
+
+  @override
+  String get codeCopied => 'Code copié';
 }

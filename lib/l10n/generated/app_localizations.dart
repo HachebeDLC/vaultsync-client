@@ -800,72 +800,6 @@ abstract class AppLocalizations {
   /// **'No sync history found.'**
   String get noSyncHistoryFound;
 
-  /// No description provided for @recoverVaultTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Recover Vault'**
-  String get recoverVaultTitle;
-
-  /// No description provided for @enterEmailToRecover.
-  ///
-  /// In en, this message translates to:
-  /// **'Enter your email to retrieve your recovery questions.'**
-  String get enterEmailToRecover;
-
-  /// No description provided for @fetchRecoveryInfoButton.
-  ///
-  /// In en, this message translates to:
-  /// **'FETCH RECOVERY INFO'**
-  String get fetchRecoveryInfoButton;
-
-  /// No description provided for @answerSecurityQuestions.
-  ///
-  /// In en, this message translates to:
-  /// **'Please answer your security questions to restore your master key.'**
-  String get answerSecurityQuestions;
-
-  /// No description provided for @masterKeyRestored.
-  ///
-  /// In en, this message translates to:
-  /// **'Master key restored! You can now log in.'**
-  String get masterKeyRestored;
-
-  /// No description provided for @recoveryFailed.
-  ///
-  /// In en, this message translates to:
-  /// **'Recovery failed: {error}'**
-  String recoveryFailed(String error);
-
-  /// No description provided for @restoreMasterKeyButton.
-  ///
-  /// In en, this message translates to:
-  /// **'RESTORE MASTER KEY'**
-  String get restoreMasterKeyButton;
-
-  /// No description provided for @recoverySetupTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Recovery Setup'**
-  String get recoverySetupTitle;
-
-  /// No description provided for @recoverySetupSaved.
-  ///
-  /// In en, this message translates to:
-  /// **'Recovery setup saved successfully!'**
-  String get recoverySetupSaved;
-
-  /// No description provided for @errorSavingRecovery.
-  ///
-  /// In en, this message translates to:
-  /// **'Error saving recovery: {error}'**
-  String errorSavingRecovery(String error);
-
-  /// No description provided for @saveRecoverySetupButton.
-  ///
-  /// In en, this message translates to:
-  /// **'SAVE RECOVERY SETUP'**
-  String get saveRecoverySetupButton;
-
   /// No description provided for @librarySetupTitle.
   ///
   /// In en, this message translates to:
@@ -1099,6 +1033,330 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Not Now'**
   String get batteryOptimizationDialogCancel;
+
+  /// No description provided for @forgotPasswordTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset password'**
+  String get forgotPasswordTitle;
+
+  /// No description provided for @forgotPasswordIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your account\'s e-mail. We\'ll send you a code to set a new password.'**
+  String get forgotPasswordIntro;
+
+  /// No description provided for @sendCodeButton.
+  ///
+  /// In en, this message translates to:
+  /// **'SEND CODE'**
+  String get sendCodeButton;
+
+  /// No description provided for @resetCodeSentTo.
+  ///
+  /// In en, this message translates to:
+  /// **'If {email} has an account, a code is on its way. It\'s valid for 15 minutes.'**
+  String resetCodeSentTo(String email);
+
+  /// No description provided for @resetCodeLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Code from the e-mail'**
+  String get resetCodeLabel;
+
+  /// No description provided for @newPasswordLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'New password'**
+  String get newPasswordLabel;
+
+  /// No description provided for @confirmPasswordLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Repeat the new password'**
+  String get confirmPasswordLabel;
+
+  /// No description provided for @passwordsDontMatch.
+  ///
+  /// In en, this message translates to:
+  /// **'The passwords don\'t match'**
+  String get passwordsDontMatch;
+
+  /// No description provided for @setNewPasswordButton.
+  ///
+  /// In en, this message translates to:
+  /// **'SET NEW PASSWORD'**
+  String get setNewPasswordButton;
+
+  /// No description provided for @resendCodeButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Send another code'**
+  String get resendCodeButton;
+
+  /// No description provided for @resetCodeInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'The code is wrong or has expired. Ask for a new one.'**
+  String get resetCodeInvalid;
+
+  /// No description provided for @resetEmailNotConfigured.
+  ///
+  /// In en, this message translates to:
+  /// **'This server can\'t send e-mail. Ask its administrator to set up SMTP.'**
+  String get resetEmailNotConfigured;
+
+  /// No description provided for @appUpdateRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'This account\'s password was reset. Update VaultSync on this device to sign in.'**
+  String get appUpdateRequired;
+
+  /// No description provided for @keyRecoveryTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore your encryption key'**
+  String get keyRecoveryTitle;
+
+  /// No description provided for @keyRecoveryIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Your password was reset, so this device can\'t open your saves yet. Your encryption key is only on your devices: get it from one that\'s still signed in, or use your recovery code.'**
+  String get keyRecoveryIntro;
+
+  /// No description provided for @fromOtherDeviceTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'From another device'**
+  String get fromOtherDeviceTitle;
+
+  /// No description provided for @fromOtherDeviceSteps.
+  ///
+  /// In en, this message translates to:
+  /// **'On a device where VaultSync is still signed in, open Settings → Add a device and type this code:'**
+  String get fromOtherDeviceSteps;
+
+  /// No description provided for @waitingForOtherDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for the other device…'**
+  String get waitingForOtherDevice;
+
+  /// No description provided for @transferCodeMismatch.
+  ///
+  /// In en, this message translates to:
+  /// **'The code typed on the other device didn\'t match. Here\'s a new one.'**
+  String get transferCodeMismatch;
+
+  /// No description provided for @useRecoveryCodeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Use your recovery code'**
+  String get useRecoveryCodeTitle;
+
+  /// No description provided for @recoveryCodeLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Recovery code'**
+  String get recoveryCodeLabel;
+
+  /// No description provided for @restoreKeyButton.
+  ///
+  /// In en, this message translates to:
+  /// **'RESTORE'**
+  String get restoreKeyButton;
+
+  /// No description provided for @recoveryCodeWrong.
+  ///
+  /// In en, this message translates to:
+  /// **'That recovery code doesn\'t match this account.'**
+  String get recoveryCodeWrong;
+
+  /// No description provided for @noRecoveryCodeSet.
+  ///
+  /// In en, this message translates to:
+  /// **'This account has no recovery code.'**
+  String get noRecoveryCodeSet;
+
+  /// No description provided for @startOverTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'I can\'t get the key'**
+  String get startOverTitle;
+
+  /// No description provided for @startOverBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Start over with an empty account. Every save stored on the server is deleted; the saves on your devices stay and are uploaded again.'**
+  String get startOverBody;
+
+  /// No description provided for @startOverConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete all saves on the server?'**
+  String get startOverConfirmTitle;
+
+  /// No description provided for @startOverConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This can\'t be undone. Saves that are only on the server, and their old versions, are lost.'**
+  String get startOverConfirmBody;
+
+  /// No description provided for @startOverButton.
+  ///
+  /// In en, this message translates to:
+  /// **'DELETE AND START OVER'**
+  String get startOverButton;
+
+  /// No description provided for @keyRestored.
+  ///
+  /// In en, this message translates to:
+  /// **'Encryption key restored'**
+  String get keyRestored;
+
+  /// No description provided for @addDeviceTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a device'**
+  String get addDeviceTitle;
+
+  /// No description provided for @addDeviceSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Send your encryption key to a device that can\'t open your saves'**
+  String get addDeviceSubtitle;
+
+  /// No description provided for @addDeviceNoRequest.
+  ///
+  /// In en, this message translates to:
+  /// **'No device is waiting. On the new device, sign in and choose \"From another device\".'**
+  String get addDeviceNoRequest;
+
+  /// No description provided for @addDeviceWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'{device} is waiting for your encryption key. Type the code it shows.'**
+  String addDeviceWaiting(String device);
+
+  /// No description provided for @aNewDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'A new device'**
+  String get aNewDevice;
+
+  /// No description provided for @transferCodeLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Code shown on the new device'**
+  String get transferCodeLabel;
+
+  /// No description provided for @sendKeyButton.
+  ///
+  /// In en, this message translates to:
+  /// **'SEND KEY'**
+  String get sendKeyButton;
+
+  /// No description provided for @keySent.
+  ///
+  /// In en, this message translates to:
+  /// **'Key sent. The new device opens it if the code was right.'**
+  String get keySent;
+
+  /// No description provided for @codeMalformed.
+  ///
+  /// In en, this message translates to:
+  /// **'That code isn\'t complete. Check it again.'**
+  String get codeMalformed;
+
+  /// No description provided for @checkAgainButton.
+  ///
+  /// In en, this message translates to:
+  /// **'CHECK AGAIN'**
+  String get checkAgainButton;
+
+  /// No description provided for @recoveryCodeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Recovery code'**
+  String get recoveryCodeTitle;
+
+  /// No description provided for @recoveryCodeSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Gets your saves back if you forget your password'**
+  String get recoveryCodeSubtitle;
+
+  /// No description provided for @recoveryCodeIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Optional. If you forget your password and no other device is signed in, this code is the only way to get your saves back: the server can\'t read them.'**
+  String get recoveryCodeIntro;
+
+  /// No description provided for @recoveryCodeIsSet.
+  ///
+  /// In en, this message translates to:
+  /// **'A recovery code is set up.'**
+  String get recoveryCodeIsSet;
+
+  /// No description provided for @recoveryCodeNotSet.
+  ///
+  /// In en, this message translates to:
+  /// **'No recovery code is set up.'**
+  String get recoveryCodeNotSet;
+
+  /// No description provided for @createRecoveryCodeButton.
+  ///
+  /// In en, this message translates to:
+  /// **'CREATE RECOVERY CODE'**
+  String get createRecoveryCodeButton;
+
+  /// No description provided for @replaceRecoveryCodeButton.
+  ///
+  /// In en, this message translates to:
+  /// **'CREATE A NEW CODE'**
+  String get replaceRecoveryCodeButton;
+
+  /// No description provided for @removeRecoveryCodeButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove recovery code'**
+  String get removeRecoveryCodeButton;
+
+  /// No description provided for @recoveryCodeShowOnce.
+  ///
+  /// In en, this message translates to:
+  /// **'Write it down or keep it in a password manager. It won\'t be shown again, and the old code (if any) stops working.'**
+  String get recoveryCodeShowOnce;
+
+  /// No description provided for @recoveryCodeSavedCheckbox.
+  ///
+  /// In en, this message translates to:
+  /// **'I\'ve saved it somewhere safe'**
+  String get recoveryCodeSavedCheckbox;
+
+  /// No description provided for @recoveryCodeDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Recovery code saved'**
+  String get recoveryCodeDone;
+
+  /// No description provided for @doneButton.
+  ///
+  /// In en, this message translates to:
+  /// **'DONE'**
+  String get doneButton;
+
+  /// No description provided for @skipButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip'**
+  String get skipButton;
+
+  /// No description provided for @codeCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Code copied'**
+  String get codeCopied;
 }
 
 class _AppLocalizationsDelegate

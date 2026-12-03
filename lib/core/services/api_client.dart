@@ -6,7 +6,6 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:crypto/crypto.dart';
 import 'package:pointycastle/export.dart';
 import 'storage/secure_storage_wrapper.dart';
 import '../utils/server_url_policy.dart';
@@ -118,6 +117,7 @@ class ApiClient {
     await _secureDelete('auth_token');
     await _secureDelete('refresh_token');
     await _secureDelete('master_key');
+    await _secureDelete('password_key');
     await _secureDelete('user_metadata');
     _cachedToken = null;
     _cachedRefreshToken = null;
@@ -313,6 +313,16 @@ class ApiClient {
     }, idempotent: false);
   }
 
+  Future<Map<String, dynamic>> put(String endpoint, {Map<String, dynamic>? body}) async {
+    return await _request(() async {
+      return await _client.put(
+        await _buildUri(endpoint),
+        headers: await _getHeaders(),
+        body: json.encode(body),
+      );
+    });
+  }
+
   Future<Map<String, dynamic>> delete(String endpoint, {Map<String, dynamic>? body}) async {
     return await _request(() async {
       return await _client.delete(
@@ -436,103 +446,43 @@ class ApiClient {
     return await http.Response.fromStream(streamedResponse);
   }
 
-  Future<void> deriveAndSaveMasterKey(String password, String salt) async {
-    // Zero-Knowledge: The server never sees this derivation.
-    // Using PBKDF2 with SHA-256 and a high iteration count.
-    // Run in Isolate to avoid blocking the UI thread.
-    
-    final masterKey = await Isolate.run(() {
-      final saltBytes = utf8.encode(salt);
+  /// PBKDF2(password, salt): the key the password leads to. For accounts
+  /// that never reset their password this is also the master key; otherwise
+  /// it only unwraps the master key (see key_wrap.dart).
+  Future<Uint8List> derivePasswordKey(String password, String salt) async {
+    // Run in an isolate to avoid blocking the UI thread.
+    return await Isolate.run(() {
       final pkcs = PBKDF2KeyDerivator(HMac(SHA256Digest(), 64))
-        ..init(Pbkdf2Parameters(Uint8List.fromList(saltBytes), 100000, 32));
-      
-      final masterKeyBytes = pkcs.process(Uint8List.fromList(utf8.encode(password)));
-      return base64Url.encode(masterKeyBytes);
+        ..init(Pbkdf2Parameters(Uint8List.fromList(utf8.encode(salt)), 100000, 32));
+      return pkcs.process(Uint8List.fromList(utf8.encode(password)));
     });
-    
-    await _secureWrite('master_key', masterKey);
-    developer.log('AUTH: Zero-Knowledge Master Key derived via PBKDF2 (100k iterations) and secured locally', name: 'VaultSync', level: 800);
+  }
+
+  Future<void> saveMasterKey(Uint8List key) async {
+    await _secureWrite('master_key', base64Url.encode(key));
+    await _secureDelete('password_key');
+    developer.log('AUTH: Master key secured locally', name: 'VaultSync', level: 800);
+  }
+
+  /// While the master key is missing (after a password reset) the password's
+  /// key is kept, so the master key can be wrapped with it once it arrives
+  /// from another device, even after an app restart.
+  Future<void> savePendingPasswordKey(Uint8List key) async {
+    await _secureDelete('master_key');
+    await _secureWrite('password_key', base64Url.encode(key));
+  }
+
+  Future<Uint8List?> getPendingPasswordKey() async {
+    final v = await _secureRead('password_key');
+    return v == null ? null : base64Url.decode(v);
+  }
+
+  Future<Uint8List?> getMasterKeyBytes() async {
+    final v = await getEncryptionKey();
+    return v == null ? null : base64Url.decode(v);
   }
 
   Future<String?> getEncryptionKey() async {
     return await _secureRead('master_key');
-  }
-
-  Future<void> setupRecovery(String answers, String recoverySalt, List<int> questionIndices) async {
-    final masterKey = await getEncryptionKey();
-    if (masterKey == null) throw Exception('Master Key missing');
-
-    // 1. Derive Recovery Key from answers
-    final recoveryKey = await Isolate.run(() {
-      final saltBytes = utf8.encode(recoverySalt);
-      final pkcs = PBKDF2KeyDerivator(HMac(SHA256Digest(), 64))
-        ..init(Pbkdf2Parameters(Uint8List.fromList(saltBytes), 100000, 32));
-      
-      return pkcs.process(Uint8List.fromList(utf8.encode(answers)));
-    });
-
-    // 2. Encrypt Master Key with Recovery Key
-    final masterKeyBytes = base64Url.decode(masterKey);
-    
-    // Convergent Encryption: IV is MD5 of the plain data
-    final iv = md5.convert(masterKeyBytes).bytes;
-    
-    final params = PaddedBlockCipherParameters(
-      ParametersWithIV(KeyParameter(Uint8List.fromList(recoveryKey)), Uint8List.fromList(iv)),
-      null,
-    );
-    
-    final cipher = PaddedBlockCipher('AES/CBC/PKCS7')..init(true, params);
-    final encryptedMasterKey = cipher.process(Uint8List.fromList(masterKeyBytes));
-    
-    // Final Payload: Metadata(Indices) + IV + EncryptedData
-    // We use a pipe character '|' to separate B64 metadata from B64 crypto blob
-    final metadata = base64Url.encode(utf8.encode(json.encode({'q': questionIndices})));
-    final cryptoBlob = base64Url.encode(Uint8List.fromList(iv + encryptedMasterKey));
-    final fullPayload = '$metadata|$cryptoBlob';
-
-    // 3. Send to server
-    await post('/api/v1/auth/recovery/setup', body: {
-      'recovery_payload': fullPayload,
-      'recovery_salt': recoverySalt,
-    });
-  }
-
-  Future<Map<String, dynamic>> fetchRecoveryPayload(String email) async {
-    return await post('/api/v1/auth/recovery/payload', body: {'email': email});
-  }
-
-  Future<void> recoverMasterKey(String answers, String recoverySalt, String fullPayload) async {
-    // 1. Parse Payload
-    final parts = fullPayload.split('|');
-    final encryptedPayload = parts.length > 1 ? parts[1] : parts[0]; // Backward compatibility
-
-    // 2. Derive Recovery Key from answers
-    final recoveryKey = await Isolate.run(() {
-      final saltBytes = utf8.encode(recoverySalt);
-      final pkcs = PBKDF2KeyDerivator(HMac(SHA256Digest(), 64))
-        ..init(Pbkdf2Parameters(Uint8List.fromList(saltBytes), 100000, 32));
-      
-      return pkcs.process(Uint8List.fromList(utf8.encode(answers)));
-    });
-
-    // 3. Decrypt Master Key
-    final payloadBytes = base64Url.decode(encryptedPayload);
-    final iv = payloadBytes.sublist(0, 16);
-    final ciphertext = payloadBytes.sublist(16);
-    
-    final params = PaddedBlockCipherParameters(
-      ParametersWithIV(KeyParameter(Uint8List.fromList(recoveryKey)), Uint8List.fromList(iv)),
-      null,
-    );
-    
-    final cipher = PaddedBlockCipher('AES/CBC/PKCS7')..init(false, params);
-    final masterKeyBytes = cipher.process(Uint8List.fromList(ciphertext));
-    
-    final masterKey = base64Url.encode(masterKeyBytes);
-
-    // 4. Save locally
-    await _secureWrite('master_key', masterKey);
-    developer.log('AUTH: Master Key restored locally via Recovery Fail-Safe', name: 'VaultSync', level: 800);
   }
 }

@@ -97,10 +97,12 @@ class BlockCipherV2 {
   }
 }
 
-/// Block formats this client reads, sent on every request so the server knows
-/// when format 2 can be switched on (see the server's crypto_format.py).
+/// What this client can do, sent on every request: the block formats it
+/// reads (so the server knows when format 2 can be switched on, see its
+/// crypto_format.py), and `kw`, key wrapping (so the server lets it sign in
+/// to an account whose password was reset, see its account_keys.py).
 const String cryptoCapabilityHeader = 'x-vaultsync-crypto';
-const String cryptoCapability = '1,2';
+const String cryptoCapability = '1,2,kw';
 
 /// Adds [cryptoCapabilityHeader] to every request.
 class CryptoCapabilityClient extends http.BaseClient {

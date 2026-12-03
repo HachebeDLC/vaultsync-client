@@ -13,8 +13,10 @@ import 'core/services/api_client_provider.dart';
 import 'core/services/api_client.dart';
 import 'features/auth/domain/auth_provider.dart';
 import 'features/auth/presentation/auth_screen.dart';
-import 'features/auth/presentation/recovery_setup_screen.dart';
-import 'features/auth/presentation/recovery_screen.dart';
+import 'features/auth/presentation/add_device_screen.dart';
+import 'features/auth/presentation/forgot_password_screen.dart';
+import 'features/auth/presentation/key_recovery_screen.dart';
+import 'features/auth/presentation/recovery_code_screen.dart';
 import 'features/startup/presentation/boot_screen.dart';
 import 'features/startup/presentation/library_setup_screen.dart';
 import 'features/startup/presentation/setup_screen.dart';
@@ -351,12 +353,18 @@ final routerProvider = Provider<GoRouter>((ref) {
       final isBooting = state.matchedLocation == '/';
       final isSettingUp = state.matchedLocation == '/setup';
       final isLoggingIn = state.matchedLocation == '/auth';
-      final isOnRecovery = state.matchedLocation.startsWith('/auth/recovery');
-      
+      final isOnForgot = state.matchedLocation == '/auth/forgot';
+      final isOnKeyRecovery = state.matchedLocation == '/key-recovery';
+
       if (isBooting) return null;
       if ((baseUrl == null || baseUrl.isEmpty) && !isSettingUp) return '/setup';
-      if (authState == null && !isLoggingIn && !isOnRecovery && !isSettingUp) return '/auth';
-      if (authState != null && (isLoggingIn || isSettingUp)) return '/dashboard';
+      if (authState == null && !isLoggingIn && !isOnForgot && !isSettingUp) return '/auth';
+      // Signed in after a password reset, without the master key: nothing
+      // else works until it is back.
+      if (authState != null && authState.keyMissing) {
+        return isOnKeyRecovery || isSettingUp ? null : '/key-recovery';
+      }
+      if (authState != null && (isLoggingIn || isOnForgot || isSettingUp || isOnKeyRecovery)) return '/dashboard';
 
       return null;
     },
@@ -367,12 +375,17 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/auth',
         builder: (context, state) => const AuthScreen(),
         routes: [
-          GoRoute(path: 'recovery-setup', builder: (context, state) => const RecoverySetupScreen()),
-          GoRoute(path: 'recovery', builder: (context, state) => const RecoveryScreen()),
+          GoRoute(path: 'forgot', builder: (context, state) => const ForgotPasswordScreen()),
         ],
       ),
       GoRoute(path: '/dashboard', builder: (context, state) => const DashboardScreen()),
       GoRoute(path: '/settings', builder: (context, state) => const SettingsScreen()),
+      GoRoute(path: '/key-recovery', builder: (context, state) => const KeyRecoveryScreen()),
+      GoRoute(path: '/add-device', builder: (context, state) => const AddDeviceScreen()),
+      GoRoute(
+        path: '/recovery-code',
+        builder: (context, state) => RecoveryCodeScreen(afterSignUp: state.uri.queryParameters['new'] == '1'),
+      ),
       GoRoute(path: '/library-setup', builder: (context, state) => const LibrarySetupScreen()),
       GoRoute(
         path: '/system-detail/:id',

@@ -304,6 +304,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> with WidgetsBin
               child: Text(l10n.logoutButton, style: const TextStyle(color: Colors.red)),
             ),
           ),
+          ListTile(
+            title: Text(l10n.addDeviceTitle),
+            subtitle: Text(l10n.addDeviceSubtitle),
+            leading: const Icon(Icons.devices_other),
+            onTap: () => context.push('/add-device'),
+          ),
+          ListTile(
+            title: Text(l10n.recoveryCodeTitle),
+            subtitle: Text(l10n.recoveryCodeSubtitle),
+            leading: const Icon(Icons.key),
+            onTap: () => context.push('/recovery-code'),
+          ),
           
           _buildSection(l10n.sectionAutomation),
           SwitchListTile(

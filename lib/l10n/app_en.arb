@@ -152,31 +152,6 @@
   "syncHistoryTitle": "Sync History",
   "clearHistoryTooltip": "Clear History",
   "noSyncHistoryFound": "No sync history found.",
-  "recoverVaultTitle": "Recover Vault",
-  "enterEmailToRecover": "Enter your email to retrieve your recovery questions.",
-  "fetchRecoveryInfoButton": "FETCH RECOVERY INFO",
-  "answerSecurityQuestions": "Please answer your security questions to restore your master key.",
-  "masterKeyRestored": "Master key restored! You can now log in.",
-  "recoveryFailed": "Recovery failed: {error}",
-  "@recoveryFailed": {
-    "placeholders": {
-      "error": {
-        "type": "String"
-      }
-    }
-  },
-  "restoreMasterKeyButton": "RESTORE MASTER KEY",
-  "recoverySetupTitle": "Recovery Setup",
-  "recoverySetupSaved": "Recovery setup saved successfully!",
-  "errorSavingRecovery": "Error saving recovery: {error}",
-  "@errorSavingRecovery": {
-    "placeholders": {
-      "error": {
-        "type": "String"
-      }
-    }
-  },
-  "saveRecoverySetupButton": "SAVE RECOVERY SETUP",
   "librarySetupTitle": "Library Setup",
   "noSystemsFound": "No systems found in that folder.",
   "errorGeneric": "Error: {error}",
@@ -250,5 +225,73 @@
   "batteryOptimizationDialogTitle": "Keep Watching During Games?",
   "batteryOptimizationDialogBody": "Android sometimes stops VaultSync's background watcher while a game is running, so it can miss the exit. Exempting VaultSync from battery optimization lets it resume watching afterward. This is optional.",
   "batteryOptimizationDialogConfirm": "Allow",
-  "batteryOptimizationDialogCancel": "Not Now"
+  "batteryOptimizationDialogCancel": "Not Now",
+  "forgotPasswordTitle": "Reset password",
+  "forgotPasswordIntro": "Enter your account's e-mail. We'll send you a code to set a new password.",
+  "sendCodeButton": "SEND CODE",
+  "resetCodeSentTo": "If {email} has an account, a code is on its way. It's valid for 15 minutes.",
+  "@resetCodeSentTo": {
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
+  "resetCodeLabel": "Code from the e-mail",
+  "newPasswordLabel": "New password",
+  "confirmPasswordLabel": "Repeat the new password",
+  "passwordsDontMatch": "The passwords don't match",
+  "setNewPasswordButton": "SET NEW PASSWORD",
+  "resendCodeButton": "Send another code",
+  "resetCodeInvalid": "The code is wrong or has expired. Ask for a new one.",
+  "resetEmailNotConfigured": "This server can't send e-mail. Ask its administrator to set up SMTP.",
+  "appUpdateRequired": "This account's password was reset. Update VaultSync on this device to sign in.",
+  "keyRecoveryTitle": "Restore your encryption key",
+  "keyRecoveryIntro": "Your password was reset, so this device can't open your saves yet. Your encryption key is only on your devices: get it from one that's still signed in, or use your recovery code.",
+  "fromOtherDeviceTitle": "From another device",
+  "fromOtherDeviceSteps": "On a device where VaultSync is still signed in, open Settings → Add a device and type this code:",
+  "waitingForOtherDevice": "Waiting for the other device…",
+  "transferCodeMismatch": "The code typed on the other device didn't match. Here's a new one.",
+  "useRecoveryCodeTitle": "Use your recovery code",
+  "recoveryCodeLabel": "Recovery code",
+  "restoreKeyButton": "RESTORE",
+  "recoveryCodeWrong": "That recovery code doesn't match this account.",
+  "noRecoveryCodeSet": "This account has no recovery code.",
+  "startOverTitle": "I can't get the key",
+  "startOverBody": "Start over with an empty account. Every save stored on the server is deleted; the saves on your devices stay and are uploaded again.",
+  "startOverConfirmTitle": "Delete all saves on the server?",
+  "startOverConfirmBody": "This can't be undone. Saves that are only on the server, and their old versions, are lost.",
+  "startOverButton": "DELETE AND START OVER",
+  "keyRestored": "Encryption key restored",
+  "addDeviceTitle": "Add a device",
+  "addDeviceSubtitle": "Send your encryption key to a device that can't open your saves",
+  "addDeviceNoRequest": "No device is waiting. On the new device, sign in and choose \"From another device\".",
+  "addDeviceWaiting": "{device} is waiting for your encryption key. Type the code it shows.",
+  "@addDeviceWaiting": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "aNewDevice": "A new device",
+  "transferCodeLabel": "Code shown on the new device",
+  "sendKeyButton": "SEND KEY",
+  "keySent": "Key sent. The new device opens it if the code was right.",
+  "codeMalformed": "That code isn't complete. Check it again.",
+  "checkAgainButton": "CHECK AGAIN",
+  "recoveryCodeTitle": "Recovery code",
+  "recoveryCodeSubtitle": "Gets your saves back if you forget your password",
+  "recoveryCodeIntro": "Optional. If you forget your password and no other device is signed in, this code is the only way to get your saves back: the server can't read them.",
+  "recoveryCodeIsSet": "A recovery code is set up.",
+  "recoveryCodeNotSet": "No recovery code is set up.",
+  "createRecoveryCodeButton": "CREATE RECOVERY CODE",
+  "replaceRecoveryCodeButton": "CREATE A NEW CODE",
+  "removeRecoveryCodeButton": "Remove recovery code",
+  "recoveryCodeShowOnce": "Write it down or keep it in a password manager. It won't be shown again, and the old code (if any) stops working.",
+  "recoveryCodeSavedCheckbox": "I've saved it somewhere safe",
+  "recoveryCodeDone": "Recovery code saved",
+  "doneButton": "DONE",
+  "skipButton": "Skip",
+  "codeCopied": "Code copied"
 }

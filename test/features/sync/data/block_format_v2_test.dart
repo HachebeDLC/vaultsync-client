@@ -145,7 +145,7 @@ void main() {
       return http.Response('{}', 200);
     }));
     await client.get(Uri.parse('http://x/y'));
-    expect(seen, '1,2');
+    expect(seen, '1,2,kw');
   });
 
   group('SyncNetworkService', () {

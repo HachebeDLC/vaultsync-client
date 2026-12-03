@@ -53,9 +53,15 @@ class _BootScreenState extends ConsumerState<BootScreen> {
         // device that produced PS2 memory cards 39 bytes too long — magic, IV
         // and padding — which the emulator reported as damaged saves.
         //
-        // The key is derived from the password, so the only way back is a
-        // fresh login. Do it here rather than let sync discover it later.
+        // After a password reset the key is missing on purpose until another
+        // device or the recovery code supplies it: stay signed in for that.
+        // Otherwise the only way back is a fresh login. Do it here rather
+        // than let sync discover it later.
         if (await client.getEncryptionKey() == null) {
+          if (await client.getPendingPasswordKey() != null) {
+            if (mounted) context.go('/key-recovery');
+            return;
+          }
           developer.log(
               'BOOT: Session has a token but no master key — signing out so it can be re-derived',
               name: 'VaultSync',
