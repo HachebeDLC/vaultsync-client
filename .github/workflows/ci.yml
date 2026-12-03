@@ -15,6 +15,9 @@ concurrency:
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+  # Pinned: newer Flutter releases require Gradle 9.3.1, and android/ still
+  # uses Gradle 8.11.1. Raise this together with the Gradle wrapper.
+  FLUTTER_VERSION: '3.38.4'
 
 jobs:
   flutter:
@@ -27,6 +30,7 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
 
       - run: flutter pub get
@@ -71,6 +75,7 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
 
       - uses: gradle/actions/setup-gradle@v4
