@@ -114,6 +114,54 @@ class ApiClient {
     _cachedRefreshToken = null;
   }
 
+  /// Asks the server to revoke a session's refresh token. Best effort: never
+  /// throws, and never touches local state or triggers a forced logout.
+  ///
+  /// Logging out used to only delete the tokens on this device, so the refresh
+  /// token stayed valid on the server for its full 30 days. /logout needs a
+  /// valid access token; if the one given has expired, the refresh token is
+  /// first exchanged for a new pair (which revokes it) and the new one is
+  /// revoked instead.
+  Future<void> revokeSession(String? accessToken, String? refreshToken,
+      {Duration timeout = const Duration(seconds: 10)}) async {
+    if (refreshToken == null) return;
+    try {
+      Future<http.Response> logoutWith(String access, String refresh) async =>
+          _client
+              .post(
+                await _buildUri('/logout'),
+                headers: {
+                  'Content-Type': 'application/json',
+                  'Authorization': 'Bearer $access',
+                },
+                body: json.encode({'refresh_token': refresh}),
+              )
+              .timeout(timeout);
+
+      if (accessToken != null) {
+        final response = await logoutWith(accessToken, refreshToken);
+        if (response.statusCode != 401) return;
+      }
+
+      final refreshed = await _client
+          .post(
+            await _buildUri('/refresh'),
+            headers: {'Content-Type': 'application/json'},
+            body: json.encode({'refresh_token': refreshToken}),
+          )
+          .timeout(timeout);
+      // Not 200: the token is already revoked or expired, nothing to revoke.
+      if (refreshed.statusCode != 200) return;
+      final data = json.decode(refreshed.body);
+      final newRefresh = data['refresh_token'] as String?;
+      if (newRefresh == null) return;
+      await logoutWith(data['token'] as String, newRefresh);
+    } catch (e) {
+      developer.log('AUTH: Could not revoke the session on the server',
+          name: 'VaultSync', level: 900, error: e);
+    }
+  }
+
   Future<void> setUserMetadata(Map<String, dynamic> metadata) async {
     await _secureWrite('user_metadata', json.encode(metadata));
   }

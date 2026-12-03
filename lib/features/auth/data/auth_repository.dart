@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:developer' as developer;
 import '../../../core/services/api_client.dart';
 
@@ -73,9 +74,13 @@ class AuthRepository {
     _apiClient.setForceLogoutCallback(callback);
   }
 
-  /// Wipes the local session token and logs out the user.
+  /// Signs out: wipes the local session at once, then revokes it on the
+  /// server in the background, so signing out never waits on the network.
   Future<void> logout() async {
+    final accessToken = await _apiClient.getToken();
+    final refreshToken = await _apiClient.getRefreshToken();
     await _apiClient.clearToken();
+    unawaited(_apiClient.revokeSession(accessToken, refreshToken));
   }
 
   /// Wipes local auth data without attempting to notify the server.
