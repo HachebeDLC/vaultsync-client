@@ -9,6 +9,7 @@ credentials.json (tokens, master key) — no GUI required.
 import asyncio
 import base64
 import hashlib
+import hmac
 import json
 import logging
 import os
@@ -23,7 +24,9 @@ import requests
 from aiohttp import web
 from cryptography.hazmat.backends import default_backend
 from cryptography.hazmat.primitives import hashes, padding
+from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 # ---------------------------------------------------------------------------
 # Constants
@@ -36,7 +39,14 @@ _FLATPAK_PREFS = Path.home() / ".var/app/com.vaultsync.app/data/com.vaultsync.ap
 _DIRECT_PREFS  = Path.home() / ".local/share/com.vaultsync.app/shared_preferences.json"
 
 MAGIC = b"NEOSYNC"
+MAGIC_V2 = b"NEOSYN2"
 IV_SIZE = 16
+V2_NONCE_SIZE = 12
+V2_OVERHEAD = 7 + V2_NONCE_SIZE + 16  # magic + nonce + GCM tag
+# Block formats the bridge reads, sent on every request (see the server's
+# app/services/crypto_format.py): format 2 is only written once no client
+# without it is in use.
+CRYPTO_CAPABILITY = {"x-vaultsync-crypto": "1,2"}
 SMALL_BLOCK_SIZE = 256 * 1024
 LARGE_BLOCK_SIZE = 1024 * 1024
 BLOCK_THRESHOLD = 10 * 1024 * 1024
@@ -151,11 +161,35 @@ def _block_size(file_size: int) -> int:
     return LARGE_BLOCK_SIZE if file_size >= BLOCK_THRESHOLD else SMALL_BLOCK_SIZE
 
 
-def _enc_block_size(file_size: int) -> int:
+def _enc_block_size(file_size: int, fmt: int = 1) -> int:
+    if fmt == 2:
+        return _block_size(file_size) + V2_OVERHEAD
     return _block_size(file_size) + len(MAGIC) + IV_SIZE + 16  # 16 = PKCS7 overhead
 
 
-def encrypt_block(data: bytes, key: bytes) -> bytes:
+def _v2_keys(key: bytes):
+    k = key[:32]
+    return (hmac.new(k, b"vaultsync/v2/enc", hashlib.sha256).digest(),
+            hmac.new(k, b"vaultsync/v2/nonce", hashlib.sha256).digest())
+
+
+def encrypt_block_v2(data: bytes, key: bytes, index: int) -> bytes:
+    """Block format 2 (NEOSYN2): magic + nonce + AES-256-GCM ciphertext + tag.
+
+    Same construction as the server's app/services/block_crypto.py (the
+    reference) and the app: keys derived with HMAC-SHA256, a convergent nonce
+    HMAC(K_nonce, index || plaintext)[:12], and magic || index as AAD, so a
+    block that is changed or moved fails to decrypt.
+    """
+    k_enc, k_nonce = _v2_keys(key)
+    idx = int(index).to_bytes(8, "big")
+    nonce = hmac.new(k_nonce, idx + data, hashlib.sha256).digest()[:V2_NONCE_SIZE]
+    return MAGIC_V2 + nonce + AESGCM(k_enc).encrypt(nonce, data, MAGIC_V2 + idx)
+
+
+def encrypt_block(data: bytes, key: bytes, index: int = 0, fmt: int = 1) -> bytes:
+    if fmt == 2:
+        return encrypt_block_v2(data, key, index)
     iv = hashlib.md5(data).digest()
     cipher = Cipher(algorithms.AES(key), modes.CBC(iv), backend=default_backend())
     enc = cipher.encryptor()
@@ -164,8 +198,9 @@ def encrypt_block(data: bytes, key: bytes) -> bytes:
     return MAGIC + iv + enc.update(padded) + enc.finalize()
 
 
-def decrypt_block(data: bytes, key: bytes) -> bytes:
-    """Decrypts one block, or raises.
+def decrypt_block(data: bytes, key: bytes, index: int = 0) -> bytes:
+    """Decrypts one block of either format, or raises. [index] is the block's
+    position in the file, which format 2 authenticates.
 
     It used to return the block unchanged when the header was missing or
     decryption failed, so a wrong key or a damaged blob was written to disk
@@ -173,6 +208,17 @@ def decrypt_block(data: bytes, key: bytes) -> bytes:
     client's CryptoEngine.decryptBlock stopped allowing. download_file writes
     to a temp file, so raising here leaves the existing save untouched.
     """
+    if data.startswith(MAGIC_V2):
+        if len(data) < V2_OVERHEAD:
+            raise ValueError("Format 2 block too short")
+        k_enc, _ = _v2_keys(key)
+        try:
+            return AESGCM(k_enc).decrypt(
+                data[7:7 + V2_NONCE_SIZE], data[7 + V2_NONCE_SIZE:],
+                MAGIC_V2 + int(index).to_bytes(8, "big"))
+        except InvalidTag as e:
+            raise ValueError(
+                f"Block {index} failed authentication (changed, moved, or wrong master key)") from e
     if len(data) < len(MAGIC) + IV_SIZE + 16 or not data.startswith(MAGIC):
         raise ValueError("Not a VaultSync encrypted block (missing header or too short)")
     iv = data[len(MAGIC): len(MAGIC) + IV_SIZE]
@@ -187,7 +233,7 @@ def decrypt_block(data: bytes, key: bytes) -> bytes:
         raise ValueError(f"Could not decrypt block (wrong master key or damaged file): {e}") from e
 
 
-def file_hashes(local_path: str, key: bytes):
+def file_hashes(local_path: str, key: bytes, fmt: int = 1):
     """(file hash, block hashes) in the format the app uses on every platform.
 
     File hash: SHA-256 of the SHA-256 of the plaintext (hex). Block hashes:
@@ -207,7 +253,8 @@ def file_hashes(local_path: str, key: bytes):
             if not chunk:
                 break
             sha.update(chunk)
-            block_hashes.append(hashlib.sha256(encrypt_block(chunk, key)).hexdigest())
+            block_hashes.append(
+                hashlib.sha256(encrypt_block(chunk, key, len(block_hashes), fmt)).hexdigest())
     return hashlib.sha256(sha.digest()).hexdigest(), block_hashes
 
 # ---------------------------------------------------------------------------
@@ -312,6 +359,9 @@ def cloud_prefix_for(system_id: str, local_path: str) -> str:
 class SyncClient:
     def __init__(self):
         self.session = requests.Session()
+        self.session.headers.update(CRYPTO_CAPABILITY)
+        self._write_format: Optional[int] = None
+        self._write_format_at = 0.0
         self._base_url: Optional[str] = None
         self._token: Optional[str] = None
         self._refresh_token: Optional[str] = None
@@ -413,23 +463,41 @@ class SyncClient:
             log.error(f"get_conflicts error: {e}")
         return []
 
+    def write_format(self) -> int:
+        """Block format the server wants uploads in (GET /api/v1/crypto),
+        asked at most every ten minutes; 1 on any failure (older server)."""
+        if self._write_format is not None and time.time() - self._write_format_at < 600:
+            return self._write_format
+        fmt = 1
+        try:
+            res = self._get("/api/v1/crypto", timeout=10)
+            if res.status_code == 200 and res.json().get("write_format") == 2:
+                fmt = 2
+        except Exception as e:
+            log.info(f"Could not ask the server for its block format, writing format 1: {e}")
+        self._write_format, self._write_format_at = fmt, time.time()
+        return fmt
+
     def upload_file(self, local_path: str, remote_path: str, progress_cb=None):
         key = self._master_key
         if not key:
             raise RuntimeError("Master key not available")
         file_size = os.path.getsize(local_path)
         updated_at = int(os.path.getmtime(local_path) * 1000)
+        fmt = self.write_format()
         bsize = _block_size(file_size)
-        enc_bsize = _enc_block_size(file_size)
+        enc_bsize = _enc_block_size(file_size, fmt)
 
-        file_hash, block_hashes = file_hashes(local_path, key)
+        file_hash, block_hashes = file_hashes(local_path, key, fmt)
 
         dirty_indices = None
         if block_hashes:
             try:
+                # The server reports every block missing when its copy is in
+                # another format, so a file changing format is sent whole.
                 res = self._post(
                     "/api/v1/blocks/check",
-                    json={"path": remote_path, "blocks": block_hashes},
+                    json={"path": remote_path, "blocks": block_hashes, "format": fmt},
                     timeout=15,
                 )
                 if res.status_code == 200:
@@ -448,7 +516,7 @@ class SyncClient:
                     if not chunk:
                         break
                     if dirty_indices is None or idx in dirty_indices:
-                        enc = encrypt_block(chunk, key)
+                        enc = encrypt_block(chunk, key, idx, fmt)
                         headers = {
                             "x-vaultsync-path": remote_path,
                             "x-vaultsync-index": str(idx),
@@ -475,7 +543,6 @@ class SyncClient:
             open(local_path, "wb").close()
             return
 
-        enc_bsize = _enc_block_size(file_size)
         res = self._post(
             "/api/v1/download",
             json={"filename": remote_path},
@@ -483,18 +550,24 @@ class SyncClient:
             timeout=120,
         )
         res.raise_for_status()
+        # The stream's block size depends on the stored blob's format; servers
+        # from before format 2 don't send the header and only store format 1.
+        fmt = 2 if str(res.headers.get("x-vaultsync-format")) == "2" else 1
+        enc_bsize = _enc_block_size(file_size, fmt)
 
         tmp = local_path + ".vstmp"
         try:
             with open(tmp, "wb") as f:
                 buf = b""
+                index = 0
                 for chunk in res.iter_content(chunk_size=min(file_size + 1024, 1024 * 1024)):
                     buf += chunk
                     while len(buf) >= enc_bsize:
                         block, buf = buf[:enc_bsize], buf[enc_bsize:]
-                        f.write(decrypt_block(block, key))
+                        f.write(decrypt_block(block, key, index))
+                        index += 1
                 if buf:
-                    f.write(decrypt_block(buf, key))
+                    f.write(decrypt_block(buf, key, index))
                 f.flush()
                 os.fsync(f.fileno())
             if os.path.exists(local_path):
