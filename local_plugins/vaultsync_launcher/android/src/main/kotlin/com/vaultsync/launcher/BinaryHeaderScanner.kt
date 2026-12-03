@@ -54,7 +54,7 @@ class BinaryHeaderScanner {
         try {
             val header = inputStream.use { 
                 val buf = ByteArray(GCI_HEADER_SIZE)
-                val read = it.read(buf)
+                val read = readBlock(it, buf)
                 if (read < GCI_HEADER_SIZE) return null
                 buf
             }

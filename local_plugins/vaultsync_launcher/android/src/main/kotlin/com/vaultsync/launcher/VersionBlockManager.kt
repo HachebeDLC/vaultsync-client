@@ -24,7 +24,7 @@ class VersionBlockManager(private val versionStorePath: String) {
             inputStream.use { fis ->
                 var blockIndex = 0
                 while (true) {
-                    val bytesRead = fis.read(buffer)
+                    val bytesRead = readBlock(fis, buffer)
                     if (bytesRead == -1) break
 
                     val isChanged = changedBlocks[blockIndex] ?: false

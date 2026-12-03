@@ -3,7 +3,61 @@ package com.vaultsync.launcher
 import java.io.InputStream
 import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
+import java.security.MessageDigest
 import javax.crypto.spec.SecretKeySpec
+
+/**
+ * Reads from [input] until [length] bytes are in [buffer] or the stream ends.
+ *
+ * InputStream.read may return fewer bytes than asked for before the end of the
+ * stream: pipes do (64 KB at a time), and so do content providers that serve a
+ * document through one. Code that treats each read() as one sync block would
+ * then cut the file at the wrong offsets, and every later block hash (and every
+ * block saved for a local version) would describe the wrong bytes.
+ *
+ * Returns the number of bytes read, which is less than [length] only at the end
+ * of the stream, or -1 if the stream was already at its end.
+ */
+internal fun readBlock(input: InputStream, buffer: ByteArray, length: Int = buffer.size): Int {
+    var total = 0
+    while (total < length) {
+        val read = input.read(buffer, total, length - total)
+        if (read == -1) break
+        total += read
+    }
+    return if (total == 0 && length > 0) -1 else total
+}
+
+/**
+ * Splits [stream] into sync blocks (256 KB, or 1 MB from 10 MB on: the same
+ * layout the upload and the server use) and returns each block's hash: the
+ * SHA-256 of the encrypted block when [secretKey] is given, else of the plain
+ * block. When [fileDigest] is given, every plaintext byte is also fed into it.
+ */
+internal fun hashStreamBlocks(
+    stream: InputStream,
+    secretKey: SecretKeySpec?,
+    fileSize: Long,
+    cryptoEngine: CryptoEngine,
+    fileDigest: MessageDigest? = null
+): List<String> {
+    val buffer = ByteArray(CryptoEngine.getBlockSize(fileSize))
+    val encryptedBuffer = ByteArray(CryptoEngine.getEncryptedBlockSize(fileSize))
+    val hashes = mutableListOf<String>()
+    while (true) {
+        val read = readBlock(stream, buffer)
+        if (read == -1) break
+        fileDigest?.update(buffer, 0, read)
+        if (secretKey != null) {
+            val encryptedLength = cryptoEngine.encryptBlock(buffer, read, secretKey, encryptedBuffer)
+            hashes.add(cryptoEngine.calculateHash(encryptedBuffer, encryptedLength))
+        } else {
+            hashes.add(cryptoEngine.calculateHash(buffer, read))
+        }
+        if (read < buffer.size) break // a short block only comes at the end
+    }
+    return hashes
+}
 
 /**
  * Decrypts an AES-CBC encrypted stream written in NEOSYNC block format into [output].
