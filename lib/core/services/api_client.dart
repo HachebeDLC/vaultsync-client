@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:crypto/crypto.dart';
 import 'package:pointycastle/export.dart';
 import 'storage/secure_storage_wrapper.dart';
+import '../utils/server_url_policy.dart';
 
 class ApiException implements Exception {
   final int statusCode;
@@ -66,7 +67,11 @@ class ApiClient {
     return prefs.getString('api_base_url');
   }
 
+  /// Throws [ArgumentError] for a plain http:// address that is not on the
+  /// local network (see [ServerUrlPolicy]).
   Future<void> setBaseUrl(String url) async {
+    final rejected = ServerUrlPolicy.rejection(Uri.parse(url));
+    if (rejected != null) throw ArgumentError(rejected);
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('api_base_url', url);
   }

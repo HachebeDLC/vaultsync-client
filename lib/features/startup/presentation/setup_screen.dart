@@ -6,9 +6,29 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
 import '../../../core/services/api_client_provider.dart';
+import '../../../core/utils/server_url_policy.dart';
 
 class SetupScreen extends ConsumerStatefulWidget {
   const SetupScreen({super.key});
+
+  /// Cleans up a hand-typed server URL: adds a scheme when missing (http for a
+  /// local address, https otherwise), drops a trailing slash, and rejects
+  /// anything without a host.
+  ///
+  /// Returns null when [raw] cannot be a server URL. Whether plain http is
+  /// allowed for it is checked separately, with [ServerUrlPolicy.rejection].
+  static String? normalizeUrl(String raw) {
+    var url = raw.trim();
+    if (url.isEmpty) return null;
+    if (!url.contains('://')) url = '${ServerUrlPolicy.defaultScheme(url)}://$url';
+    while (url.length > 1 && url.endsWith('/')) {
+      url = url.substring(0, url.length - 1);
+    }
+    final uri = Uri.tryParse(url);
+    if (uri == null || uri.host.isEmpty) return null;
+    if (uri.scheme != 'http' && uri.scheme != 'https') return null;
+    return url;
+  }
 
   @override
   ConsumerState<SetupScreen> createState() => _SetupScreenState();
@@ -28,23 +48,6 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
   void dispose() {
     _urlController.dispose();
     super.dispose();
-  }
-
-  /// Cleans up a hand-typed server URL: adds a scheme when missing, drops a
-  /// trailing slash, and rejects anything without a host.
-  ///
-  /// Returns null when [raw] cannot be a server URL.
-  static String? normalizeUrl(String raw) {
-    var url = raw.trim();
-    if (url.isEmpty) return null;
-    if (!url.contains('://')) url = 'https://$url';
-    while (url.length > 1 && url.endsWith('/')) {
-      url = url.substring(0, url.length - 1);
-    }
-    final uri = Uri.tryParse(url);
-    if (uri == null || uri.host.isEmpty) return null;
-    if (uri.scheme != 'http' && uri.scheme != 'https') return null;
-    return url;
   }
 
   /// Hits the server's `/` health check. Returns null on success, or a short
@@ -94,10 +97,17 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
   Future<void> _saveUrl() async {
     setState(() => _isLoading = true);
     try {
-      final url = normalizeUrl(_urlController.text);
+      final url = SetupScreen.normalizeUrl(_urlController.text);
       if (url == null) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Please enter a valid URL')),
+        );
+        return;
+      }
+      final rejected = ServerUrlPolicy.rejection(Uri.parse(url));
+      if (rejected != null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(rejected)),
         );
         return;
       }
