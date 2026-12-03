@@ -165,8 +165,16 @@ def encrypt_block(data: bytes, key: bytes) -> bytes:
 
 
 def decrypt_block(data: bytes, key: bytes) -> bytes:
-    if not data.startswith(MAGIC):
-        return data
+    """Decrypts one block, or raises.
+
+    It used to return the block unchanged when the header was missing or
+    decryption failed, so a wrong key or a damaged blob was written to disk
+    as raw ciphertext in place of the save: the silent corruption the Android
+    client's CryptoEngine.decryptBlock stopped allowing. download_file writes
+    to a temp file, so raising here leaves the existing save untouched.
+    """
+    if len(data) < len(MAGIC) + IV_SIZE + 16 or not data.startswith(MAGIC):
+        raise ValueError("Not a VaultSync encrypted block (missing header or too short)")
     iv = data[len(MAGIC): len(MAGIC) + IV_SIZE]
     ct = data[len(MAGIC) + IV_SIZE:]
     cipher = Cipher(algorithms.AES(key), modes.CBC(iv), backend=default_backend())
@@ -175,8 +183,32 @@ def decrypt_block(data: bytes, key: bytes) -> bytes:
         raw = dec.update(ct) + dec.finalize()
         unpadder = padding.PKCS7(128).unpadder()
         return unpadder.update(raw) + unpadder.finalize()
-    except Exception:
-        return data
+    except ValueError as e:
+        raise ValueError(f"Could not decrypt block (wrong master key or damaged file): {e}") from e
+
+
+def file_hashes(local_path: str, key: bytes):
+    """(file hash, block hashes) in the format the app uses on every platform.
+
+    File hash: SHA-256 of the SHA-256 of the plaintext (hex). Block hashes:
+    SHA-256 of each *encrypted* block, which is what the server stores and
+    compares in /blocks/check. The bridge used to send a single SHA-256 and
+    plaintext block hashes: no block ever matched, so every upload re-sent the
+    whole file, and the app saw a different hash after each bridge upload and
+    uploaded the same save again.
+    """
+    file_size = os.path.getsize(local_path)
+    bsize = _block_size(file_size)
+    sha = hashlib.sha256()
+    block_hashes = []
+    with open(local_path, "rb") as f:
+        while True:
+            chunk = f.read(bsize)
+            if not chunk:
+                break
+            sha.update(chunk)
+            block_hashes.append(hashlib.sha256(encrypt_block(chunk, key)).hexdigest())
+    return hashlib.sha256(sha.digest()).hexdigest(), block_hashes
 
 # ---------------------------------------------------------------------------
 # Path resolver  (mirrors sync_path_resolver.dart)
@@ -390,16 +422,7 @@ class SyncClient:
         bsize = _block_size(file_size)
         enc_bsize = _enc_block_size(file_size)
 
-        sha = hashlib.sha256()
-        block_hashes = []
-        if file_size > 0:
-            with open(local_path, "rb") as f:
-                while True:
-                    chunk = f.read(bsize)
-                    if not chunk:
-                        break
-                    sha.update(chunk)
-                    block_hashes.append(hashlib.sha256(chunk).hexdigest())
+        file_hash, block_hashes = file_hashes(local_path, key)
 
         dirty_indices = None
         if block_hashes:
@@ -435,10 +458,9 @@ class SyncClient:
                         self._post("/api/v1/upload", data=enc, headers=headers, timeout=60).raise_for_status()
                     idx += 1
 
-        empty = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         self._post("/api/v1/upload/finalize", json={
             "path": remote_path,
-            "hash": sha.hexdigest() if file_size > 0 else empty,
+            "hash": file_hash,
             "size": file_size,
             "updated_at": updated_at,
             "device_name": DEVICE_NAME,
