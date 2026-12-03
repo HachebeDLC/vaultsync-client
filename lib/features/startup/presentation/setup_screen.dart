@@ -159,7 +159,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
                     labelText: 'Server URL',
                     hintText: 'https://vaultsync.example.com',
                     helperText: 'For a LAN server include the port, e.g. '
-                        'http://192.168.1.50:8080',
+                        'http://192.168.1.50:5436',
                     helperMaxLines: 2,
                     border: OutlineInputBorder(),
                     prefixIcon: Icon(Icons.link),
