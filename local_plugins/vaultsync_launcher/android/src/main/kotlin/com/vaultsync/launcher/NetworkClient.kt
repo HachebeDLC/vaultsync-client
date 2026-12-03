@@ -16,6 +16,15 @@ class NetworkClient {
         .readTimeout(60, TimeUnit.SECONDS)
         .writeTimeout(60, TimeUnit.SECONDS)
         .connectionPool(ConnectionPool(5, 5, TimeUnit.MINUTES))
+        // Every request says which block formats this app reads: the server
+        // switches a user to format 2 only once no older app is in use.
+        .addInterceptor { chain ->
+            chain.proceed(
+                chain.request().newBuilder()
+                    .header(CryptoEngine.CAPABILITY_HEADER, CryptoEngine.CAPABILITY)
+                    .build()
+            )
+        }
         .build()
 
     /**

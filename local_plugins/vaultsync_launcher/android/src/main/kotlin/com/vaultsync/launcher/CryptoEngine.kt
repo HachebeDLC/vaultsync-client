@@ -31,9 +31,14 @@ class CryptoEngine {
             return if (fileSize >= BLOCK_THRESHOLD) LARGE_BLOCK_SIZE else SMALL_BLOCK_SIZE
         }
         
-        fun getEncryptedBlockSize(fileSize: Long): Int {
-            return getBlockSize(fileSize) + OVERHEAD
+        /** Size of one full encrypted block in block [format] 1 (NEOSYNC) or 2 (NEOSYN2). */
+        fun getEncryptedBlockSize(fileSize: Long, format: Int = 1): Int {
+            return getBlockSize(fileSize) + if (format == 2) BlockCipherV2.OVERHEAD else OVERHEAD
         }
+
+        /** Block formats this app reads, sent on every request (see NetworkClient). */
+        const val CAPABILITY_HEADER = "x-vaultsync-crypto"
+        const val CAPABILITY = "1,2"
         
         // Backward compatibility constants if needed elsewhere
         const val BLOCK_SIZE = 1024 * 1024
@@ -76,7 +81,24 @@ class CryptoEngine {
     /**
      * Encrypts a data block using AES-256-CBC into a pre-allocated buffer.
      */
-    fun encryptBlock(blockData: ByteArray, dataLength: Int, secretKey: SecretKeySpec, output: ByteArray): Int {
+    // One BlockCipherV2 per thread and key: deriving its two keys costs two HMACs.
+    private val v2ThreadLocal = ThreadLocal<Pair<ByteArray, BlockCipherV2>>()
+
+    private fun v2For(secretKey: SecretKeySpec): BlockCipherV2 {
+        val raw = secretKey.encoded
+        v2ThreadLocal.get()?.let { (key, cipher) -> if (key.contentEquals(raw)) return cipher }
+        return BlockCipherV2(raw).also { v2ThreadLocal.set(raw to it) }
+    }
+
+    /**
+     * Encrypts one block in [format] (1 = NEOSYNC/CBC, 2 = NEOSYN2/GCM).
+     * [index] is the block's position in the file; format 2 authenticates it.
+     */
+    fun encryptBlock(
+        blockData: ByteArray, dataLength: Int, secretKey: SecretKeySpec, output: ByteArray,
+        index: Int = 0, format: Int = 1
+    ): Int {
+        if (format == 2) return v2For(secretKey).encrypt(blockData, dataLength, index, output)
         val iv = calculateMd5(blockData, dataLength)
         val ivSpec = IvParameterSpec(iv)
         
@@ -109,7 +131,14 @@ class CryptoEngine {
      * Failing here is the point: an unreadable download is recoverable, a
      * silently corrupted save is not.
      */
-    fun decryptBlock(encryptedBlock: ByteArray, encryptedLength: Int, secretKey: SecretKeySpec, output: ByteArray): Int {
+    fun decryptBlock(
+        encryptedBlock: ByteArray, encryptedLength: Int, secretKey: SecretKeySpec, output: ByteArray,
+        index: Int = 0
+    ): Int {
+        // Format 2 is recognised by its own magic, and checked against [index].
+        if (BlockCipherV2.isV2(encryptedBlock, encryptedLength)) {
+            return v2For(secretKey).decrypt(encryptedBlock, encryptedLength, index, output)
+        }
         // Magic (7) + IV (16) + at least one padded AES block (16).
         val minimumBlock = 7 + IV_SIZE + PADDING_SIZE
         if (encryptedLength < minimumBlock) {

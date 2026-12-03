@@ -378,47 +378,6 @@ class AppLocalizationsEs extends AppLocalizations {
       'No se encontró historial de sincronización.';
 
   @override
-  String get recoverVaultTitle => 'Recuperar Bóveda';
-
-  @override
-  String get enterEmailToRecover =>
-      'Ingresa tu correo para recuperar tus preguntas de seguridad.';
-
-  @override
-  String get fetchRecoveryInfoButton => 'OBTENER INFORMACIÓN DE RECUPERACIÓN';
-
-  @override
-  String get answerSecurityQuestions =>
-      'Por favor responde tus preguntas de seguridad para restaurar tu clave maestra.';
-
-  @override
-  String get masterKeyRestored =>
-      '¡Clave maestra restaurada! Ahora puedes iniciar sesión.';
-
-  @override
-  String recoveryFailed(String error) {
-    return 'Error en la recuperación: $error';
-  }
-
-  @override
-  String get restoreMasterKeyButton => 'RESTAURAR CLAVE MAESTRA';
-
-  @override
-  String get recoverySetupTitle => 'Configuración de recuperación';
-
-  @override
-  String get recoverySetupSaved =>
-      '¡Configuración de recuperación guardada con éxito!';
-
-  @override
-  String errorSavingRecovery(String error) {
-    return 'Error al guardar la recuperación: $error';
-  }
-
-  @override
-  String get saveRecoverySetupButton => 'GUARDAR CONFIGURACIÓN DE RECUPERACIÓN';
-
-  @override
   String get librarySetupTitle => 'Configuración de la biblioteca';
 
   @override
@@ -553,4 +512,188 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get batteryOptimizationDialogCancel => 'Ahora no';
+
+  @override
+  String get forgotPasswordTitle => 'Restablecer contraseña';
+
+  @override
+  String get forgotPasswordIntro =>
+      'Escribe el correo de tu cuenta. Te enviaremos un código para poner una contraseña nueva.';
+
+  @override
+  String get sendCodeButton => 'ENVIAR CÓDIGO';
+
+  @override
+  String resetCodeSentTo(String email) {
+    return 'Si $email tiene cuenta, el código va de camino. Vale durante 15 minutos.';
+  }
+
+  @override
+  String get resetCodeLabel => 'Código del correo';
+
+  @override
+  String get newPasswordLabel => 'Contraseña nueva';
+
+  @override
+  String get confirmPasswordLabel => 'Repite la contraseña nueva';
+
+  @override
+  String get passwordsDontMatch => 'Las contraseñas no coinciden';
+
+  @override
+  String get setNewPasswordButton => 'CAMBIAR CONTRASEÑA';
+
+  @override
+  String get resendCodeButton => 'Enviar otro código';
+
+  @override
+  String get resetCodeInvalid =>
+      'El código no es correcto o ha caducado. Pide otro.';
+
+  @override
+  String get resetEmailNotConfigured =>
+      'Este servidor no puede enviar correos. Pide a quien lo administra que configure SMTP.';
+
+  @override
+  String get appUpdateRequired =>
+      'Se restableció la contraseña de esta cuenta. Actualiza VaultSync en este dispositivo para entrar.';
+
+  @override
+  String get keyRecoveryTitle => 'Recupera tu clave de cifrado';
+
+  @override
+  String get keyRecoveryIntro =>
+      'Tu contraseña se ha restablecido, así que este dispositivo aún no puede abrir tus partidas. Tu clave de cifrado solo está en tus dispositivos: tráela de uno que siga con la sesión abierta o usa tu código de recuperación.';
+
+  @override
+  String get fromOtherDeviceTitle => 'Desde otro dispositivo';
+
+  @override
+  String get fromOtherDeviceSteps =>
+      'En un dispositivo donde VaultSync siga con la sesión abierta, abre Ajustes → Añadir dispositivo y escribe este código:';
+
+  @override
+  String get waitingForOtherDevice => 'Esperando al otro dispositivo…';
+
+  @override
+  String get transferCodeMismatch =>
+      'El código escrito en el otro dispositivo no coincidía. Aquí tienes uno nuevo.';
+
+  @override
+  String get useRecoveryCodeTitle => 'Usar el código de recuperación';
+
+  @override
+  String get recoveryCodeLabel => 'Código de recuperación';
+
+  @override
+  String get restoreKeyButton => 'RECUPERAR';
+
+  @override
+  String get recoveryCodeWrong =>
+      'Ese código de recuperación no es de esta cuenta.';
+
+  @override
+  String get noRecoveryCodeSet =>
+      'Esta cuenta no tiene código de recuperación.';
+
+  @override
+  String get startOverTitle => 'No puedo recuperar la clave';
+
+  @override
+  String get startOverBody =>
+      'Empieza de cero con la cuenta vacía. Se borran todas las partidas guardadas en el servidor; las de tus dispositivos se quedan y se vuelven a subir.';
+
+  @override
+  String get startOverConfirmTitle =>
+      '¿Borrar todas las partidas del servidor?';
+
+  @override
+  String get startOverConfirmBody =>
+      'No se puede deshacer. Las partidas que solo están en el servidor, y sus versiones anteriores, se pierden.';
+
+  @override
+  String get startOverButton => 'BORRAR Y EMPEZAR DE CERO';
+
+  @override
+  String get keyRestored => 'Clave de cifrado recuperada';
+
+  @override
+  String get addDeviceTitle => 'Añadir dispositivo';
+
+  @override
+  String get addDeviceSubtitle =>
+      'Envía tu clave de cifrado a un dispositivo que no puede abrir tus partidas';
+
+  @override
+  String get addDeviceNoRequest =>
+      'No hay ningún dispositivo esperando. En el nuevo, inicia sesión y elige «Desde otro dispositivo».';
+
+  @override
+  String addDeviceWaiting(String device) {
+    return '$device está esperando tu clave de cifrado. Escribe el código que muestra.';
+  }
+
+  @override
+  String get aNewDevice => 'Un dispositivo nuevo';
+
+  @override
+  String get transferCodeLabel => 'Código que muestra el nuevo dispositivo';
+
+  @override
+  String get sendKeyButton => 'ENVIAR CLAVE';
+
+  @override
+  String get keySent =>
+      'Clave enviada. El nuevo dispositivo la abrirá si el código era correcto.';
+
+  @override
+  String get codeMalformed => 'Ese código no está completo. Revísalo.';
+
+  @override
+  String get checkAgainButton => 'VOLVER A COMPROBAR';
+
+  @override
+  String get recoveryCodeTitle => 'Código de recuperación';
+
+  @override
+  String get recoveryCodeSubtitle =>
+      'Recupera tus partidas si olvidas la contraseña';
+
+  @override
+  String get recoveryCodeIntro =>
+      'Opcional. Si olvidas la contraseña y no tienes otro dispositivo con la sesión abierta, este código es la única forma de recuperar tus partidas: el servidor no puede leerlas.';
+
+  @override
+  String get recoveryCodeIsSet => 'Tienes un código de recuperación.';
+
+  @override
+  String get recoveryCodeNotSet => 'No tienes código de recuperación.';
+
+  @override
+  String get createRecoveryCodeButton => 'CREAR CÓDIGO';
+
+  @override
+  String get replaceRecoveryCodeButton => 'CREAR UNO NUEVO';
+
+  @override
+  String get removeRecoveryCodeButton => 'Quitar el código';
+
+  @override
+  String get recoveryCodeShowOnce =>
+      'Apúntalo o guárdalo en un gestor de contraseñas. No se volverá a mostrar, y el código anterior (si había) deja de valer.';
+
+  @override
+  String get recoveryCodeSavedCheckbox => 'Lo he guardado en un sitio seguro';
+
+  @override
+  String get recoveryCodeDone => 'Código de recuperación guardado';
+
+  @override
+  String get doneButton => 'HECHO';
+
+  @override
+  String get skipButton => 'Omitir';
+
+  @override
+  String get codeCopied => 'Código copiado';
 }

@@ -22,13 +22,27 @@ void main() {
     when(() => mockApiClient.getUserMetadata()).thenAnswer((_) async => cachedMetadata);
     when(() => mockApiClient.get('/auth/me')).thenAnswer((_) async => cachedMetadata);
     when(() => mockApiClient.setUserMetadata(any())).thenAnswer((_) async {});
+    when(() => mockApiClient.getEncryptionKey()).thenAnswer((_) async => 'key');
 
     final user = await authRepository.checkAuth();
     
     expect(user, isNotNull);
     expect(user!.email, 'test@example.com');
     expect(user.id, '1');
+    expect(user.keyMissing, isFalse);
     
     verify(() => mockApiClient.getUserMetadata()).called(1);
+  });
+
+  test('checkAuth reports a signed-in device without the master key', () async {
+    final cachedMetadata = {'id': 1, 'email': 'test@example.com'};
+    when(() => mockApiClient.getToken()).thenAnswer((_) async => 'valid_token');
+    when(() => mockApiClient.getUserMetadata()).thenAnswer((_) async => cachedMetadata);
+    when(() => mockApiClient.get('/auth/me')).thenAnswer((_) async => cachedMetadata);
+    when(() => mockApiClient.setUserMetadata(any())).thenAnswer((_) async {});
+    when(() => mockApiClient.getEncryptionKey()).thenAnswer((_) async => null);
+
+    final user = await authRepository.checkAuth();
+    expect(user!.keyMissing, isTrue);
   });
 }

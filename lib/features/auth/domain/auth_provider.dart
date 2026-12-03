@@ -27,7 +27,7 @@ class AuthNotifier extends StateNotifier<User?> {
     // can trigger force-logout if the token is already dead.
     _repository.setForceLogoutCallback(_forceLogout);
     state = await _repository.checkAuth();
-    if (state != null) _eventService.startListening();
+    if (state != null && !state!.keyMissing) _eventService.startListening();
   }
 
   void _forceLogout() {
@@ -46,14 +46,14 @@ class AuthNotifier extends StateNotifier<User?> {
   Future<bool> login(String email, String password) async {
     final user = await _repository.login(email, password);
     state = user;
-    if (user != null) _eventService.startListening();
+    if (user != null && !user.keyMissing) _eventService.startListening();
     return user != null;
   }
   
   Future<bool> register(String email, String password, String username) async {
     final user = await _repository.register(email, password, username);
     state = user;
-    if (user != null) _eventService.startListening();
+    if (user != null && !user.keyMissing) _eventService.startListening();
     return user != null;
   }
 
@@ -64,6 +64,15 @@ class AuthNotifier extends StateNotifier<User?> {
     _eventService.stopListening();
     await _repository.logout();
     state = null;
+  }
+
+  /// The master key reached this device (other device, recovery code or a
+  /// vault reset): syncing can start.
+  void keyArrived() {
+    final user = state;
+    if (user == null || !user.keyMissing) return;
+    state = user.withKey();
+    _eventService.startListening();
   }
 
   bool get isAuthenticated => state != null;

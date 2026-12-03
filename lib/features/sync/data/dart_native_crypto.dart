@@ -6,8 +6,13 @@ import 'package:http/http.dart' as http;
 import 'package:meta/meta.dart';
 import 'package:pointycastle/export.dart' hide Digest;
 
-/// High-performance cryptographic engine providing hardware-accelerated
-/// AES-256-CBC encryption and delta-sync block hashing in Dart.
+import '../../../core/crypto/block_cipher_v2.dart';
+
+/// Block encryption and delta-sync block hashing in Dart (desktop).
+///
+/// Reads both block formats: 1 (NEOSYNC, AES-256-CBC) and 2 (NEOSYN2,
+/// AES-256-GCM, see [BlockCipherV2]). Writes the format it is given, which is
+/// the one the server asks for.
 class DartNativeCrypto {
   static const int smallBlockSize = 256 * 1024;
   static const int largeBlockSize = 1024 * 1024;
@@ -19,8 +24,30 @@ class DartNativeCrypto {
 
   static int getBlockSize(int fileSize) =>
       fileSize >= blockThreshold ? largeBlockSize : smallBlockSize;
-  static int getEncryptedBlockSize(int fileSize) =>
-      getBlockSize(fileSize) + overhead;
+
+  /// Size of one full encrypted block in block [format] 1 (NEOSYNC, CBC) or
+  /// 2 (NEOSYN2, GCM: see [BlockCipherV2]).
+  static int getEncryptedBlockSize(int fileSize, [int format = 1]) =>
+      getBlockSize(fileSize) +
+      (format == 2 ? BlockCipherV2.overhead : overhead);
+
+  /// Encrypts one block in [format]; [index] is its position in the file.
+  static Uint8List encryptBlock(
+      List<int> plaintext, Uint8List keyBytes, int index, int format) {
+    if (format == 2) return BlockCipherV2(keyBytes).encrypt(plaintext, index);
+    final iv = _generateDeterministicIV(plaintext);
+    final cipher = PaddedBlockCipher('AES/CBC/PKCS7')
+      ..init(
+          true,
+          PaddedBlockCipherParameters(
+              ParametersWithIV(KeyParameter(keyBytes), iv), null));
+    final encryptedBytes = cipher.process(Uint8List.fromList(plaintext));
+    return (BytesBuilder(copy: false)
+          ..add(_magicBytes)
+          ..add(iv)
+          ..add(encryptedBytes))
+        .toBytes();
+  }
 
   static final _magicBytes = utf8.encode(magicHeader);
 
@@ -53,8 +80,10 @@ class DartNativeCrypto {
 
   /// Computes a list of SHA-256 hashes for every 1MB block of the file.
   /// If `masterKey` is provided, hashes are computed over the encrypted blocks.
+  /// [format] is the block format the hashes describe (1 or 2): the server
+  /// only compares hashes of the format its copy is in.
   static Future<List<String>> calculateBlockHashes(String path,
-      {String? masterKey}) async {
+      {String? masterKey, int format = 1}) async {
     final file = File(path);
     final raf = await file.open(mode: FileMode.read);
     final length = await raf.length();
@@ -74,21 +103,9 @@ class DartNativeCrypto {
       if (buffer.isEmpty) break;
 
       if (keyBytes != null) {
-        final iv = _generateDeterministicIV(buffer);
-        final cipher = PaddedBlockCipher('AES/CBC/PKCS7')
-          ..init(
-              true,
-              PaddedBlockCipherParameters(
-                  ParametersWithIV(KeyParameter(keyBytes), iv), null));
-
-        final encryptedBytes = cipher.process(Uint8List.fromList(buffer));
-
-        final outBuffer = BytesBuilder();
-        outBuffer.add(_magicBytes);
-        outBuffer.add(iv);
-        outBuffer.add(encryptedBytes);
-
-        hashes.add(sha256.convert(outBuffer.toBytes()).toString());
+        hashes.add(sha256
+            .convert(encryptBlock(buffer, keyBytes, hashes.length, format))
+            .toString());
       } else {
         hashes.add(sha256.convert(buffer).toString());
       }
@@ -102,7 +119,7 @@ class DartNativeCrypto {
   /// Computes both block hashes and the full-file double-SHA-256 in a single pass.
   /// Eliminates the second file read that [calculateHash] would require separately.
   static Future<Map<String, dynamic>> calculateBlockHashesAndHash(String path,
-      {String? masterKey}) async {
+      {String? masterKey, int format = 1}) async {
     final file = File(path);
     final raf = await file.open(mode: FileMode.read);
     final length = await raf.length();
@@ -132,21 +149,9 @@ class DartNativeCrypto {
       fileHashInput.add(buffer);
 
       if (keyBytes != null) {
-        final iv = _generateDeterministicIV(buffer);
-        final cipher = PaddedBlockCipher('AES/CBC/PKCS7')
-          ..init(
-              true,
-              PaddedBlockCipherParameters(
-                  ParametersWithIV(KeyParameter(keyBytes), iv), null));
-
-        final encryptedBytes = cipher.process(Uint8List.fromList(buffer));
-
-        final outBuffer = BytesBuilder();
-        outBuffer.add(_magicBytes);
-        outBuffer.add(iv);
-        outBuffer.add(encryptedBytes);
-
-        hashes.add(sha256.convert(outBuffer.toBytes()).toString());
+        hashes.add(sha256
+            .convert(encryptBlock(buffer, keyBytes, hashes.length, format))
+            .toString());
       } else {
         hashes.add(sha256.convert(buffer).toString());
       }
@@ -176,11 +181,13 @@ class DartNativeCrypto {
     final deviceName = args['deviceName'] as String? ?? 'Linux';
     final updatedAt = args['updatedAt'] as int? ?? 0;
     final dirtyIndices = (args['dirtyIndices'] as List?)?.cast<int>();
+    // Block format the server asked for (GET /api/v1/crypto); 1 when absent.
+    final format = args['format'] as int? ?? 1;
 
     final file = File(uriStr);
     final fileSize = await file.length();
     final blockSize = getBlockSize(fileSize);
-    final encryptedBlockSize = getEncryptedBlockSize(fileSize);
+    final encryptedBlockSize = getEncryptedBlockSize(fileSize, format);
     final totalBlocks =
         fileSize == 0 ? 1 : ((fileSize + blockSize - 1) ~/ blockSize);
     final indicesToSync = dirtyIndices ?? List.generate(totalBlocks, (i) => i);
@@ -193,7 +200,7 @@ class DartNativeCrypto {
       keyBytes = Uint8List.fromList(decoded.sublist(0, 32));
     }
 
-    final client = http.Client();
+    final client = CryptoCapabilityClient(http.Client());
     try {
       for (int i = 0; i < indicesToSync.length; i += 4) {
         final batch = indicesToSync.skip(i).take(4).toList();
@@ -208,21 +215,7 @@ class DartNativeCrypto {
             List<int> uploadData;
 
             if (keyBytes != null && blockData.isNotEmpty) {
-              final iv = _generateDeterministicIV(blockData);
-              final cipher = PaddedBlockCipher('AES/CBC/PKCS7')
-                ..init(
-                    true,
-                    PaddedBlockCipherParameters(
-                        ParametersWithIV(KeyParameter(keyBytes), iv), null));
-
-              final encryptedBytes =
-                  cipher.process(Uint8List.fromList(blockData));
-
-              final outBuffer = BytesBuilder();
-              outBuffer.add(_magicBytes);
-              outBuffer.add(iv);
-              outBuffer.add(encryptedBytes);
-              uploadData = outBuffer.toBytes();
+              uploadData = encryptBlock(blockData, keyBytes, index, format);
             } else {
               uploadData = blockData;
             }
@@ -275,6 +268,7 @@ class DartNativeCrypto {
       'updated_at': updatedAt,
       'device_name': deviceName,
     });
+    finReq.headers[cryptoCapabilityHeader] = cryptoCapability;
     final finRes = await finReq.send();
     if (finRes.statusCode != 200) {
       throw Exception('Finalization failed: HTTP ${finRes.statusCode}');
@@ -309,7 +303,6 @@ class DartNativeCrypto {
     final fileSize = rawFileSize.toInt();
     if (fileSize < 0) throw Exception('fileSize cannot be negative');
     final blockSize = getBlockSize(fileSize);
-    final encryptedBlockSize = getEncryptedBlockSize(fileSize);
     if (!_isSafeRelativePath(localFilename)) {
       throw Exception('Invalid relative path');
     }
@@ -333,6 +326,7 @@ class DartNativeCrypto {
     if (token != null) request.headers['Authorization'] = 'Bearer $token';
     request.headers['Content-Type'] = 'application/json';
     request.headers['Connection'] = 'close';
+    request.headers[cryptoCapabilityHeader] = cryptoCapability;
     request.body = json.encode(reqBody);
 
     final response = await request.send().timeout(const Duration(seconds: 30));
@@ -346,6 +340,11 @@ class DartNativeCrypto {
     if (!isEncryptedHeader) {
       keyBytes = null; // Do not attempt to decrypt
     }
+    // The stream's block size depends on the stored blob's format. Servers
+    // from before format 2 don't send the header, and only store format 1.
+    final format =
+        int.tryParse(response.headers['x-vaultsync-format'] ?? '') ?? 1;
+    final encryptedBlockSize = getEncryptedBlockSize(fileSize, format);
 
     final targetPath = '$uriStr/$localFilename';
     final file = File(targetPath);
@@ -472,11 +471,11 @@ class DartNativeCrypto {
         while (bufferLen >= expectedBlockSize) {
           final currentChunk =
               Uint8List.view(ringBuffer.buffer, 0, expectedBlockSize);
-          List<int> decryptedData =
-              _decryptBlock(currentChunk, keyBytes, cipher);
-
           final blockIndex =
               patchIndices != null ? patchIndices[currentIdx] : currentIdx;
+          List<int> decryptedData =
+              _decryptBlock(currentChunk, keyBytes, cipher, blockIndex);
+
           await raf.setPosition(blockIndex * blockSize);
           await raf.writeFrom(decryptedData);
           currentIdx++;
@@ -492,9 +491,10 @@ class DartNativeCrypto {
 
     if (bufferLen > 0) {
       final currentChunk = Uint8List.view(ringBuffer.buffer, 0, bufferLen);
-      List<int> decryptedData = _decryptBlock(currentChunk, keyBytes, cipher);
       final blockIndex =
           patchIndices != null ? patchIndices[currentIdx] : currentIdx;
+      List<int> decryptedData =
+          _decryptBlock(currentChunk, keyBytes, cipher, blockIndex);
       await raf.setPosition(blockIndex * blockSize);
       await raf.writeFrom(decryptedData);
       currentIdx++;
@@ -510,11 +510,15 @@ class DartNativeCrypto {
   /// between a loud failure and months of silent corruption, so it is worth
   /// pinning directly rather than through a whole download.
   @visibleForTesting
-  static List<int> decryptBlockForTest(Uint8List block, Uint8List? keyBytes) =>
-      _decryptBlock(block, keyBytes);
+  static List<int> decryptBlockForTest(Uint8List block, Uint8List? keyBytes,
+          [int index = 0]) =>
+      _decryptBlock(block, keyBytes, null, index);
 
   static List<int> _decryptBlock(Uint8List currentChunk, Uint8List? keyBytes,
-      [PaddedBlockCipher? cipher]) {
+      [PaddedBlockCipher? cipher, int index = 0]) {
+    if (keyBytes != null && BlockCipherV2.isV2(currentChunk)) {
+      return BlockCipherV2(keyBytes).decrypt(currentChunk, index);
+    }
     if (keyBytes != null) {
       // A key is only supplied when the server answered
       // `x-vaultsync-encrypted: true`, so every block must carry the magic.

@@ -29,6 +29,8 @@ class UploadManager(
         val deviceName = call.argument<String>("deviceName") ?: "Android"
         val updatedAt = (call.argument<Any>("updatedAt") as? Number)?.toLong() ?: 0L
         val dirtyIndices = call.argument<List<Int>>("dirtyIndices")
+        // Block format the server asked for (GET /api/v1/crypto); 1 when absent.
+        val format = call.argument<Int>("format") ?: 1
         val rommUrl = call.argument<String>("rommUrl")
         val rommApiKey = call.argument<String>("rommApiKey")
         val rommKey = call.argument<String>("rommKey")
@@ -49,7 +51,7 @@ class UploadManager(
                                 FileInputStream(descriptor.fileDescriptor).use { fis -> 
                                     fis.channel.use { channel -> 
                                         fileSize = channel.size()
-                                        processUploadBlocks(channel, fileSize, dirtyIndices, secretKey, url, token, remotePath)
+                                        processUploadBlocks(channel, fileSize, dirtyIndices, secretKey, url, token, remotePath, format)
                                     }
                                 }
                             }
@@ -62,7 +64,7 @@ class UploadManager(
                                 FileInputStream(descriptor.fileDescriptor).use { fis -> 
                                     fis.channel.use { channel -> 
                                         fileSize = channel.size()
-                                        processUploadBlocks(channel, fileSize, dirtyIndices, secretKey, url, token, remotePath)
+                                        processUploadBlocks(channel, fileSize, dirtyIndices, secretKey, url, token, remotePath, format)
                                     }
                                 }
                             }
@@ -73,7 +75,7 @@ class UploadManager(
                         java.io.RandomAccessFile(File(uriStr), "r").use { raf -> 
                             raf.channel.use { channel -> 
                                 fileSize = channel.size()
-                                processUploadBlocks(channel, fileSize, dirtyIndices, secretKey, url, token, remotePath)
+                                processUploadBlocks(channel, fileSize, dirtyIndices, secretKey, url, token, remotePath, format)
                             }
                         }
                         true
@@ -91,9 +93,9 @@ class UploadManager(
         }
     }
 
-    private fun processUploadBlocks(fileChannel: FileChannel, fileSize: Long, dirtyIndices: List<Int>?, secretKey: javax.crypto.spec.SecretKeySpec?, url: String, token: String?, remotePath: String) {
+    private fun processUploadBlocks(fileChannel: FileChannel, fileSize: Long, dirtyIndices: List<Int>?, secretKey: javax.crypto.spec.SecretKeySpec?, url: String, token: String?, remotePath: String, format: Int) {
         val blockSize = CryptoEngine.getBlockSize(fileSize)
-        val encryptedBlockSize = CryptoEngine.getEncryptedBlockSize(fileSize)
+        val encryptedBlockSize = CryptoEngine.getEncryptedBlockSize(fileSize, format)
         val totalBlocks = if (fileSize == 0L) 1 else ((fileSize + blockSize - 1) / blockSize).toInt()
         val indicesToSync = dirtyIndices ?: (0 until totalBlocks).toList()
 
@@ -131,7 +133,7 @@ class UploadManager(
                 
                 if (secretKey != null && dataLength > 0) {
                     val encryptedBuffer = encryptedBuffers.get() ?: throw IllegalStateException("Encrypted buffer null")
-                    val encryptedLength = cryptoEngine.encryptBlock(blockData, dataLength, secretKey, encryptedBuffer)
+                    val encryptedLength = cryptoEngine.encryptBlock(blockData, dataLength, secretKey, encryptedBuffer, index, format)
                     postBlock(url, token, remotePath, index, encryptedBuffer, 0, encryptedLength, encryptedBlockSize)
                 } else {
                     postBlock(url, token, remotePath, index, blockData, 0, dataLength, blockSize)

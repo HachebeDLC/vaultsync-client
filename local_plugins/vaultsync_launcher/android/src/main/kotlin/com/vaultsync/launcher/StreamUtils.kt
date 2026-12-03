@@ -31,25 +31,27 @@ internal fun readBlock(input: InputStream, buffer: ByteArray, length: Int = buff
 /**
  * Splits [stream] into sync blocks (256 KB, or 1 MB from 10 MB on: the same
  * layout the upload and the server use) and returns each block's hash: the
- * SHA-256 of the encrypted block when [secretKey] is given, else of the plain
- * block. When [fileDigest] is given, every plaintext byte is also fed into it.
+ * SHA-256 of the encrypted block (in block [format]) when [secretKey] is given,
+ * else of the plain block. When [fileDigest] is given, every plaintext byte is
+ * also fed into it.
  */
 internal fun hashStreamBlocks(
     stream: InputStream,
     secretKey: SecretKeySpec?,
     fileSize: Long,
     cryptoEngine: CryptoEngine,
-    fileDigest: MessageDigest? = null
+    fileDigest: MessageDigest? = null,
+    format: Int = 1
 ): List<String> {
     val buffer = ByteArray(CryptoEngine.getBlockSize(fileSize))
-    val encryptedBuffer = ByteArray(CryptoEngine.getEncryptedBlockSize(fileSize))
+    val encryptedBuffer = ByteArray(CryptoEngine.getEncryptedBlockSize(fileSize, format))
     val hashes = mutableListOf<String>()
     while (true) {
         val read = readBlock(stream, buffer)
         if (read == -1) break
         fileDigest?.update(buffer, 0, read)
         if (secretKey != null) {
-            val encryptedLength = cryptoEngine.encryptBlock(buffer, read, secretKey, encryptedBuffer)
+            val encryptedLength = cryptoEngine.encryptBlock(buffer, read, secretKey, encryptedBuffer, hashes.size, format)
             hashes.add(cryptoEngine.calculateHash(encryptedBuffer, encryptedLength))
         } else {
             hashes.add(cryptoEngine.calculateHash(buffer, read))
@@ -60,9 +62,10 @@ internal fun hashStreamBlocks(
 }
 
 /**
- * Decrypts an AES-CBC encrypted stream written in NEOSYNC block format into [output].
- *
- * Each block in the stream is: MAGIC(7) + IV(16) + AES-CBC-ciphertext.
+ * Decrypts an encrypted stream into [output]. [format] is the stored blob's block
+ * format, from the server's `x-vaultsync-format` header: 1 (NEOSYNC: magic + IV +
+ * AES-CBC ciphertext) or 2 (NEOSYN2, see BlockCipherV2). It sets the block size
+ * the stream is split by.
  * The final block is almost always a partial block (smaller than [expectedBlockSize]),
  * and MUST be flushed after the stream ends — that is what this function guarantees.
  *
@@ -74,10 +77,11 @@ internal fun decryptEncryptedStream(
     secretKey: SecretKeySpec,
     cryptoEngine: CryptoEngine,
     patchIndices: List<Int>?,
-    fileSize: Long
+    fileSize: Long,
+    format: Int = 1
 ) {
     val plainBlockSize = CryptoEngine.getBlockSize(fileSize)
-    val expectedBlockSize = CryptoEngine.getEncryptedBlockSize(fileSize)
+    val expectedBlockSize = CryptoEngine.getEncryptedBlockSize(fileSize, format)
 
     val ringBuffer = ByteBuffer.allocate(expectedBlockSize * 2)
     val block = ByteArray(expectedBlockSize)
@@ -93,8 +97,8 @@ internal fun decryptEncryptedStream(
         ringBuffer.flip()
         while (ringBuffer.remaining() >= expectedBlockSize) {
             ringBuffer.get(block, 0, expectedBlockSize)
-            val decryptedLength = cryptoEngine.decryptBlock(block, expectedBlockSize, secretKey, decryptedBuffer)
             val blockIndex = if (patchIndices != null) patchIndices[currentIdx].toLong() else currentIdx.toLong()
+            val decryptedLength = cryptoEngine.decryptBlock(block, expectedBlockSize, secretKey, decryptedBuffer, blockIndex.toInt())
             output.position(blockIndex * plainBlockSize)
             output.write(ByteBuffer.wrap(decryptedBuffer, 0, decryptedLength))
             currentIdx++
@@ -110,8 +114,8 @@ internal fun decryptEncryptedStream(
         val remaining = ringBuffer.remaining()
         val lastBlock = ByteArray(remaining)
         ringBuffer.get(lastBlock, 0, remaining)
-        val decryptedLength = cryptoEngine.decryptBlock(lastBlock, remaining, secretKey, decryptedBuffer)
         val blockIndex = if (patchIndices != null) patchIndices[currentIdx].toLong() else currentIdx.toLong()
+        val decryptedLength = cryptoEngine.decryptBlock(lastBlock, remaining, secretKey, decryptedBuffer, blockIndex.toInt())
         output.position(blockIndex * plainBlockSize)
         output.write(ByteBuffer.wrap(decryptedBuffer, 0, decryptedLength))
         currentIdx++

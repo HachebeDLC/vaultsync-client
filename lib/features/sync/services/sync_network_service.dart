@@ -71,11 +71,40 @@ class SyncNetworkService {
     return e is Exception ? e : Exception(errStr);
   }
 
-  Future<List<String>> getBlockHashes(String path, String? masterKey) async {
+  int? _writeFormat;
+  DateTime? _writeFormatAt;
+
+  /// The block format the server wants uploads written in (GET /api/v1/crypto):
+  /// 2 (NEOSYN2, authenticated) once none of the user's devices still runs an
+  /// app that can only read 1. Asked at most every ten minutes. Any failure,
+  /// including a server from before format 2, answers 1, which every server
+  /// and every client reads.
+  Future<int> writeFormat() async {
+    final at = _writeFormatAt;
+    if (_writeFormat != null && at != null &&
+        DateTime.now().difference(at) < const Duration(minutes: 10)) {
+      return _writeFormat!;
+    }
+    var format = 1;
+    try {
+      final status = await _apiClient.get('/api/v1/crypto');
+      if (status['write_format'] == 2) format = 2;
+    } catch (e) {
+      developer.log('SYNC NETWORK: Could not ask the server for its block format, writing format 1',
+          name: 'VaultSync', level: 800, error: e);
+    }
+    _writeFormat = format;
+    _writeFormatAt = DateTime.now();
+    return format;
+  }
+
+  /// [format] is the block format the hashes describe; the server only
+  /// compares hashes of the format its copy is in.
+  Future<List<String>> getBlockHashes(String path, String? masterKey, {int format = 1}) async {
     if (Platform.isLinux || Platform.isWindows || Platform.isMacOS) {
-      return await DartNativeCrypto.calculateBlockHashes(path, masterKey: masterKey);
+      return await DartNativeCrypto.calculateBlockHashes(path, masterKey: masterKey, format: format);
     } else {
-      final String jsonResult = await _platform.invokeMethod('calculateBlockHashes', {'path': path, 'masterKey': masterKey});
+      final String jsonResult = await _platform.invokeMethod('calculateBlockHashes', {'path': path, 'masterKey': masterKey, 'format': format});
       return List<String>.from(json.decode(jsonResult));
     }
   }
@@ -147,12 +176,19 @@ class SyncNetworkService {
     final baseUrl = await _apiClient.getBaseUrl();
     final token = await _apiClient.getToken();
 
+    // Cached block hashes (localBlockHashes) are always format 1. In another
+    // format they are recomputed: the server compares hashes only against a
+    // copy in the same format, and reports every block missing otherwise, so
+    // a file changing format is uploaded whole and never ends up half-and-half.
+    final format = await writeFormat();
     List<int>? dirtyIndices;
     if (size > 1024 * 1024) {
-      final List<String> hashes = localBlockHashes ?? await getBlockHashes(path, masterKey);
+      final List<String> hashes = (format == 1 ? localBlockHashes : null) ??
+          await getBlockHashes(path, masterKey, format: format);
 
       try {
-        final checkResult = await _apiClient.post('/api/v1/blocks/check', body: {'path': remotePath, 'blocks': hashes});
+        final checkResult = await _apiClient.post('/api/v1/blocks/check',
+            body: {'path': remotePath, 'blocks': hashes, 'format': format});
         final List missing = checkResult['missing'] ?? [];
         if (missing.isEmpty && !force) {
           onRecordSuccess(systemId, relPath, hash, updatedAt);
@@ -172,6 +208,7 @@ class SyncNetworkService {
       'deviceName': deviceName, 
       'updatedAt': updatedAt, 
       'dirtyIndices': dirtyIndices,
+      'format': format,
       'rommKey': rommKey,
       'rommUrl': rommUrl,
       'rommApiKey': rommApiKey

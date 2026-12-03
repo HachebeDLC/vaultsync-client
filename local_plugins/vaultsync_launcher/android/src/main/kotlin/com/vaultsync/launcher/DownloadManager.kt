@@ -112,6 +112,9 @@ class DownloadManager(
                     if (isEncryptedHeader == "false") {
                         secretKey = null
                     }
+                    // The stream's block size depends on the stored blob's format. Servers
+                    // from before format 2 don't send the header, and only store format 1.
+                    val format = connection.getHeaderField("x-vaultsync-format")?.toIntOrNull() ?: 1
 
                     when {
                         isShizukuPath(uriStr) -> {
@@ -171,7 +174,7 @@ class DownloadManager(
                                 pfd.use { descriptor ->
                                     FileOutputStream(descriptor.fileDescriptor).use { fos ->
                                         if (patchIndices == null) fos.channel.truncate(0)
-                                        processDownloadStream(connection.inputStream, fos.channel, secretKey, patchIndices, fileSize)
+                                        processDownloadStream(connection.inputStream, fos.channel, secretKey, patchIndices, fileSize, format)
                                     }
                                 }
                             } else {
@@ -237,7 +240,7 @@ class DownloadManager(
                             context.contentResolver.openFileDescriptor(targetFile.uri, "rw")?.use { descriptor ->
                                 FileOutputStream(descriptor.fileDescriptor).use { fos ->
                                     if (patchIndices == null) fos.channel.truncate(0)
-                                    processDownloadStream(connection.inputStream, fos.channel, secretKey, patchIndices, fileSize)
+                                    processDownloadStream(connection.inputStream, fos.channel, secretKey, patchIndices, fileSize, format)
                                 }
                             } ?: throw Exception("Could not open SAF file descriptor")
                             
@@ -287,7 +290,7 @@ class DownloadManager(
 
                             java.io.RandomAccessFile(finalFile, "rw").use { raf ->
                                 if (patchIndices == null) raf.setLength(0)
-                                processDownloadStream(connection.inputStream, raf.channel, secretKey, patchIndices, fileSize)
+                                processDownloadStream(connection.inputStream, raf.channel, secretKey, patchIndices, fileSize, format)
                             }
                             if (finalFile.length() != fileSize) {
                                 throw Exception("Incomplete download for $localFilename: expected $fileSize bytes, got ${finalFile.length()}")
@@ -496,7 +499,7 @@ class DownloadManager(
         }
     }
 
-    private fun processDownloadStream(inputStream: InputStream, output: FileChannel, secretKey: javax.crypto.spec.SecretKeySpec?, patchIndices: List<Int>?, fileSize: Long) {
+    private fun processDownloadStream(inputStream: InputStream, output: FileChannel, secretKey: javax.crypto.spec.SecretKeySpec?, patchIndices: List<Int>?, fileSize: Long, format: Int) {
         if (secretKey == null) {
             java.nio.channels.Channels.newChannel(inputStream).use { source ->
                 if (patchIndices == null) output.transferFrom(source, 0, Long.MAX_VALUE)
@@ -524,7 +527,7 @@ class DownloadManager(
             return
         }
         inputStream.use { input ->
-            decryptEncryptedStream(input, output, secretKey, cryptoEngine, patchIndices, fileSize)
+            decryptEncryptedStream(input, output, secretKey, cryptoEngine, patchIndices, fileSize, format)
         }
     }
 }

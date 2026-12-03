@@ -373,45 +373,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get noSyncHistoryFound => 'No sync history found.';
 
   @override
-  String get recoverVaultTitle => 'Recover Vault';
-
-  @override
-  String get enterEmailToRecover =>
-      'Enter your email to retrieve your recovery questions.';
-
-  @override
-  String get fetchRecoveryInfoButton => 'FETCH RECOVERY INFO';
-
-  @override
-  String get answerSecurityQuestions =>
-      'Please answer your security questions to restore your master key.';
-
-  @override
-  String get masterKeyRestored => 'Master key restored! You can now log in.';
-
-  @override
-  String recoveryFailed(String error) {
-    return 'Recovery failed: $error';
-  }
-
-  @override
-  String get restoreMasterKeyButton => 'RESTORE MASTER KEY';
-
-  @override
-  String get recoverySetupTitle => 'Recovery Setup';
-
-  @override
-  String get recoverySetupSaved => 'Recovery setup saved successfully!';
-
-  @override
-  String errorSavingRecovery(String error) {
-    return 'Error saving recovery: $error';
-  }
-
-  @override
-  String get saveRecoverySetupButton => 'SAVE RECOVERY SETUP';
-
-  @override
   String get librarySetupTitle => 'Library Setup';
 
   @override
@@ -544,4 +505,186 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get batteryOptimizationDialogCancel => 'Not Now';
+
+  @override
+  String get forgotPasswordTitle => 'Reset password';
+
+  @override
+  String get forgotPasswordIntro =>
+      'Enter your account\'s e-mail. We\'ll send you a code to set a new password.';
+
+  @override
+  String get sendCodeButton => 'SEND CODE';
+
+  @override
+  String resetCodeSentTo(String email) {
+    return 'If $email has an account, a code is on its way. It\'s valid for 15 minutes.';
+  }
+
+  @override
+  String get resetCodeLabel => 'Code from the e-mail';
+
+  @override
+  String get newPasswordLabel => 'New password';
+
+  @override
+  String get confirmPasswordLabel => 'Repeat the new password';
+
+  @override
+  String get passwordsDontMatch => 'The passwords don\'t match';
+
+  @override
+  String get setNewPasswordButton => 'SET NEW PASSWORD';
+
+  @override
+  String get resendCodeButton => 'Send another code';
+
+  @override
+  String get resetCodeInvalid =>
+      'The code is wrong or has expired. Ask for a new one.';
+
+  @override
+  String get resetEmailNotConfigured =>
+      'This server can\'t send e-mail. Ask its administrator to set up SMTP.';
+
+  @override
+  String get appUpdateRequired =>
+      'This account\'s password was reset. Update VaultSync on this device to sign in.';
+
+  @override
+  String get keyRecoveryTitle => 'Restore your encryption key';
+
+  @override
+  String get keyRecoveryIntro =>
+      'Your password was reset, so this device can\'t open your saves yet. Your encryption key is only on your devices: get it from one that\'s still signed in, or use your recovery code.';
+
+  @override
+  String get fromOtherDeviceTitle => 'From another device';
+
+  @override
+  String get fromOtherDeviceSteps =>
+      'On a device where VaultSync is still signed in, open Settings → Add a device and type this code:';
+
+  @override
+  String get waitingForOtherDevice => 'Waiting for the other device…';
+
+  @override
+  String get transferCodeMismatch =>
+      'The code typed on the other device didn\'t match. Here\'s a new one.';
+
+  @override
+  String get useRecoveryCodeTitle => 'Use your recovery code';
+
+  @override
+  String get recoveryCodeLabel => 'Recovery code';
+
+  @override
+  String get restoreKeyButton => 'RESTORE';
+
+  @override
+  String get recoveryCodeWrong =>
+      'That recovery code doesn\'t match this account.';
+
+  @override
+  String get noRecoveryCodeSet => 'This account has no recovery code.';
+
+  @override
+  String get startOverTitle => 'I can\'t get the key';
+
+  @override
+  String get startOverBody =>
+      'Start over with an empty account. Every save stored on the server is deleted; the saves on your devices stay and are uploaded again.';
+
+  @override
+  String get startOverConfirmTitle => 'Delete all saves on the server?';
+
+  @override
+  String get startOverConfirmBody =>
+      'This can\'t be undone. Saves that are only on the server, and their old versions, are lost.';
+
+  @override
+  String get startOverButton => 'DELETE AND START OVER';
+
+  @override
+  String get keyRestored => 'Encryption key restored';
+
+  @override
+  String get addDeviceTitle => 'Add a device';
+
+  @override
+  String get addDeviceSubtitle =>
+      'Send your encryption key to a device that can\'t open your saves';
+
+  @override
+  String get addDeviceNoRequest =>
+      'No device is waiting. On the new device, sign in and choose \"From another device\".';
+
+  @override
+  String addDeviceWaiting(String device) {
+    return '$device is waiting for your encryption key. Type the code it shows.';
+  }
+
+  @override
+  String get aNewDevice => 'A new device';
+
+  @override
+  String get transferCodeLabel => 'Code shown on the new device';
+
+  @override
+  String get sendKeyButton => 'SEND KEY';
+
+  @override
+  String get keySent =>
+      'Key sent. The new device opens it if the code was right.';
+
+  @override
+  String get codeMalformed => 'That code isn\'t complete. Check it again.';
+
+  @override
+  String get checkAgainButton => 'CHECK AGAIN';
+
+  @override
+  String get recoveryCodeTitle => 'Recovery code';
+
+  @override
+  String get recoveryCodeSubtitle =>
+      'Gets your saves back if you forget your password';
+
+  @override
+  String get recoveryCodeIntro =>
+      'Optional. If you forget your password and no other device is signed in, this code is the only way to get your saves back: the server can\'t read them.';
+
+  @override
+  String get recoveryCodeIsSet => 'A recovery code is set up.';
+
+  @override
+  String get recoveryCodeNotSet => 'No recovery code is set up.';
+
+  @override
+  String get createRecoveryCodeButton => 'CREATE RECOVERY CODE';
+
+  @override
+  String get replaceRecoveryCodeButton => 'CREATE A NEW CODE';
+
+  @override
+  String get removeRecoveryCodeButton => 'Remove recovery code';
+
+  @override
+  String get recoveryCodeShowOnce =>
+      'Write it down or keep it in a password manager. It won\'t be shown again, and the old code (if any) stops working.';
+
+  @override
+  String get recoveryCodeSavedCheckbox => 'I\'ve saved it somewhere safe';
+
+  @override
+  String get recoveryCodeDone => 'Recovery code saved';
+
+  @override
+  String get doneButton => 'DONE';
+
+  @override
+  String get skipButton => 'Skip';
+
+  @override
+  String get codeCopied => 'Code copied';
 }
