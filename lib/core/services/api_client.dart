@@ -172,7 +172,7 @@ class ApiClient {
     _refreshCompleter = Completer<bool>();
     try {
       developer.log('AUTH: Attempting to refresh access token', name: 'VaultSync', level: 800);
-      final refreshToken = await getRefreshToken();
+      var refreshToken = await getRefreshToken();
       if (refreshToken == null) {
         developer.log('AUTH: No refresh token found', name: 'VaultSync', level: 1000);
         await clearToken();
@@ -181,11 +181,29 @@ class ApiClient {
         return false;
       }
 
-      final response = await _client.post(
-        await _buildUri('/refresh'),
-        headers: {'Content-Type': 'application/json'},
-        body: json.encode({'refresh_token': refreshToken}),
-      );
+      Future<http.Response> postRefresh(String token) async => _client.post(
+            await _buildUri('/refresh'),
+            headers: {'Content-Type': 'application/json'},
+            body: json.encode({'refresh_token': token}),
+          );
+
+      var response = await postRefresh(refreshToken);
+
+      // The server rotates refresh tokens. On Linux the Decky bridge daemon
+      // shares this session and refreshes it too, writing the new pair back to
+      // storage, so the copy cached here can already be revoked. Before
+      // treating a rejection as a logout, adopt the one in storage, if it
+      // changed, and try once more.
+      if (response.statusCode == 401 || response.statusCode == 403) {
+        final stored = await _secureRead('refresh_token');
+        if (stored != null && stored != refreshToken) {
+          developer.log('AUTH: Refresh token was rotated elsewhere — retrying with the stored one',
+              name: 'VaultSync', level: 800);
+          _cachedRefreshToken = stored;
+          refreshToken = stored;
+          response = await postRefresh(stored);
+        }
+      }
 
       if (response.statusCode == 200) {
         final data = json.decode(response.body);

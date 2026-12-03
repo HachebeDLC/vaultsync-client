@@ -2,7 +2,8 @@
 """
 VaultSync Bridge Daemon
 Serves the Decky plugin HTTP API at localhost:5437 as a headless systemd user service.
-Reads configuration from the Flutter app's SharedPreferences JSON — no GUI required.
+Reads configuration from the Flutter app's SharedPreferences JSON and its 0600
+credentials.json (tokens, master key) — no GUI required.
 """
 
 import asyncio
@@ -70,6 +71,58 @@ def read_prefs() -> Dict:
     except Exception as e:
         log.warning(f"Could not read prefs: {e}")
         return {}
+
+
+# ---------------------------------------------------------------------------
+# Credentials (written by the app's LinuxCredentialStore)
+# ---------------------------------------------------------------------------
+
+CREDENTIALS_FILE = "credentials.json"
+
+
+def _credentials_path() -> Path:
+    """credentials.json lives next to shared_preferences.json: both are in
+    the app's application support directory."""
+    return _prefs_path().with_name(CREDENTIALS_FILE)
+
+
+def read_credentials() -> Dict[str, str]:
+    try:
+        with open(_credentials_path()) as f:
+            data = json.load(f)
+        return {str(k): str(v) for k, v in data.items()} if isinstance(data, dict) else {}
+    except FileNotFoundError:
+        return {}
+    except Exception as e:
+        log.warning(f"Could not read credentials: {e}")
+        return {}
+
+
+def update_credentials(**values: str) -> None:
+    """Merges `values` into the credentials file, keeping it 0600.
+
+    The temp file is created 0600 before anything is written to it, then
+    renamed over the real one, so the secrets are never readable by other users
+    and a crash never leaves a half-written file.
+    """
+    path = _credentials_path()
+    current = read_credentials()
+    current.update(values)
+    tmp = path.with_name(path.name + ".bridge.tmp")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    try:
+        os.fchmod(fd, 0o600)  # O_CREAT's mode does not apply to an existing file
+        with os.fdopen(fd, "w") as f:
+            fd = None
+            json.dump(current, f)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+    finally:
+        if fd is not None:
+            os.close(fd)
+        if tmp.exists():
+            tmp.unlink()
 
 
 def get_pref(prefs: Dict, key: str, default=None):
@@ -234,10 +287,12 @@ class SyncClient:
 
     def reload(self):
         prefs = read_prefs()
+        creds = read_credentials()
         self._base_url = (get_pref(prefs, "api_base_url") or "").rstrip("/") or None
-        self._token = get_pref(prefs, "fallback_auth_token")
-        self._refresh_token = get_pref(prefs, "fallback_refresh_token")
-        mk_b64 = get_pref(prefs, "fallback_master_key")
+        self._token = creds.get("auth_token")
+        self._refresh_token = creds.get("refresh_token")
+        self._master_key = None
+        mk_b64 = creds.get("master_key")
         if mk_b64:
             try:
                 # base64url, pad to multiple of 4
@@ -249,6 +304,9 @@ class SyncClient:
             self.session.headers.update({"Authorization": f"Bearer {self._token}"})
 
     def _refresh(self) -> bool:
+        # The app shares this session and may have rotated the refresh token
+        # since the last reload; the old one is revoked once it is used.
+        self._refresh_token = read_credentials().get("refresh_token") or self._refresh_token
         if not self._refresh_token or not self._base_url:
             return False
         try:
@@ -264,6 +322,13 @@ class SyncClient:
                 if "refresh_token" in data:
                     self._refresh_token = data["refresh_token"]
                 self.session.headers.update({"Authorization": f"Bearer {self._token}"})
+                # Write the new pair back: the server revoked the refresh
+                # token just used, so the app needs the new one to stay
+                # signed in (it re-reads the file when its own copy is refused).
+                try:
+                    update_credentials(auth_token=self._token, refresh_token=self._refresh_token)
+                except Exception as e:
+                    log.error(f"Could not save refreshed tokens: {e}")
                 return True
             return False
         except Exception as e:
