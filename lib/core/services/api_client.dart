@@ -10,6 +10,7 @@ import 'package:crypto/crypto.dart';
 import 'package:pointycastle/export.dart';
 import 'storage/secure_storage_wrapper.dart';
 import '../utils/server_url_policy.dart';
+import '../crypto/block_cipher_v2.dart';
 
 class ApiException implements Exception {
   final int statusCode;
@@ -50,8 +51,11 @@ class TimeoutClient extends http.BaseClient {
 class ApiClient {
   final http.Client _client;
 
-  // An injected client (tests) is used as-is; the default one gets the timeout.
-  ApiClient({http.Client? client}) : _client = client ?? TimeoutClient(http.Client());
+  // An injected client (tests) is used as-is. The default one gets the
+  // timeout, and says on every request which block formats this app reads
+  // (see CryptoCapabilityClient): the server switches to format 2 on that.
+  ApiClient({http.Client? client})
+      : _client = client ?? CryptoCapabilityClient(TimeoutClient(http.Client()));
 
   String? _cachedToken;
   String? _cachedRefreshToken;

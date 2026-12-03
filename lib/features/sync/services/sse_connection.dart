@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
+import '../../../core/crypto/block_cipher_v2.dart';
 
 /// One Server-Sent Event, dispatched after a blank line per the SSE spec.
 class SseEvent {
@@ -78,7 +79,8 @@ class HttpSseConnection implements SseConnection {
   StreamSubscription<String>? _sub;
   bool _closed = false;
 
-  HttpSseConnection({http.Client? client}) : _client = client ?? http.Client();
+  HttpSseConnection({http.Client? client})
+      : _client = client ?? CryptoCapabilityClient(http.Client());
 
   @override
   Future<void> connect({
