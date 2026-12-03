@@ -27,6 +27,9 @@ jobs:
 
     env:
       FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+      # Pinned, like ci.yml: newer Flutter releases require Gradle 9.3.1, and
+      # android/ still uses Gradle 8.11.1. Raise both together.
+      FLUTTER_VERSION: '3.38.4'
 
     steps:
       - uses: actions/checkout@v4
@@ -42,6 +45,7 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: 'stable'
+          flutter-version: ${{ env.FLUTTER_VERSION }}
 
       - name: Install dependencies (Linux)
         if: matrix.target == 'Linux'
