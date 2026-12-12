@@ -397,7 +397,7 @@ class SyncPathResolver {
            // No local save to copy the layout from (Retroid Pocket Nova: the
            // Azahar folder holds only config/gpu_drivers/log, so 12 files
            // were re-downloaded to Azahar/saves/ on every sync). Fall back
-           // to Azahar's own default layout, the one the POCO F8 Pro has.
+           // to Azahar's own default layout (see default3dsSdmcPrefix).
            final sdmcPrefix = _find3dsSdmcPrefix(lastScanList) ??
                default3dsSdmcPrefix(localRoot);
            if (sdmcPrefix != null) {
@@ -611,9 +611,15 @@ class SyncPathResolver {
   /// root at `sdmc` or `Nintendo 3DS` still lands in the right folder.
   /// Returns null without a root, or when the root is already inside the
   /// id folders (its depth can't be known from the name).
+  ///
+  /// The ids are 32 zeros each. Azahar on the AYN Odin 3 (2026-12-09) opened
+  /// `/sdmc/Nintendo 3DS/<32 zeros>/<32 zeros>/title/00040000/00033600/data/00000001/save00.bin`
+  /// according to its own log, and did not see the saves that the earlier
+  /// 16-zero default had put one folder over.
   static String? default3dsSdmcPrefix(String? localRoot) {
     if (localRoot == null || localRoot.isEmpty) return null;
-    const ids = '0000000000000000/0000000000000000';
+    const ids =
+        '00000000000000000000000000000000/00000000000000000000000000000000';
     final segments = Uri.decodeComponent(localRoot)
         .split(RegExp(r'[/\\:]'))
         .where((s) => s.isNotEmpty)
@@ -622,7 +628,9 @@ class SyncPathResolver {
     final leaf = segments.last.toLowerCase();
     if (leaf == 'sdmc') return 'Nintendo 3DS/$ids';
     if (leaf == 'nintendo 3ds') return ids;
-    if (RegExp(r'^[0-9a-f]{16}$').hasMatch(leaf) || leaf == 'title' || leaf == '00040000') {
+    if (RegExp(r'^(?:[0-9a-f]{16}|[0-9a-f]{32})$').hasMatch(leaf) ||
+        leaf == 'title' ||
+        leaf == '00040000') {
       return null;
     }
     return 'sdmc/Nintendo 3DS/$ids';

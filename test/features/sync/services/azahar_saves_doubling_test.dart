@@ -211,7 +211,7 @@ void main() {
     // folder, which holds only config/gpu_drivers/log. With nothing to copy a
     // prefix from, 12 remote-only saves went to Azahar/saves/ on every sync.
     const novaRoot = 'content://com.android.externalstorage.documents/tree/primary%3AAzahar';
-    const defaultPrefix = 'sdmc/Nintendo 3DS/0000000000000000/0000000000000000';
+    const defaultPrefix = 'sdmc/Nintendo 3DS/00000000000000000000000000000000/00000000000000000000000000000000';
 
     test('Azahar folder root with an empty scan -> sdmc/Nintendo 3DS/0.../0.../title/00040000', () {
       final result = resolver.getLocalRelPath(
@@ -245,13 +245,14 @@ void main() {
 
     test('the part of the layout already in the root is not repeated', () {
       expect(SyncPathResolver.default3dsSdmcPrefix('/storage/emulated/0/3ds/sdmc'),
-          'Nintendo 3DS/0000000000000000/0000000000000000');
+          'Nintendo 3DS/00000000000000000000000000000000/00000000000000000000000000000000');
       expect(SyncPathResolver.default3dsSdmcPrefix('shizuku:///storage/emulated/0/Azahar/sdmc/Nintendo 3DS'),
-          '0000000000000000/0000000000000000');
+          '00000000000000000000000000000000/00000000000000000000000000000000');
       expect(SyncPathResolver.default3dsSdmcPrefix('shizuku:///storage/emulated/0/Azahar'), defaultPrefix);
     });
 
     test('a root already inside the id folders, or no root, gives no default', () {
+      expect(SyncPathResolver.default3dsSdmcPrefix('/x/sdmc/Nintendo 3DS/00000000000000000000000000000000/00000000000000000000000000000000'), isNull);
       expect(SyncPathResolver.default3dsSdmcPrefix('/x/sdmc/Nintendo 3DS/0000000000000000/0000000000000000'), isNull);
       expect(SyncPathResolver.default3dsSdmcPrefix(null), isNull);
     });
